@@ -107,15 +107,43 @@ PlasmoidItem {
 
     function resetData() {
         batteries = emptyBatteries()
-        anc = ""
+        // the buds keep their mode in the case, so start from the last one seen
+        anc = budsAddress !== "" && budsAddress === Plasmoid.configuration.lastAddress
+            ? Plasmoid.configuration.lastMode : ""
         hasData = false
         link = "none"
         errorText = ""
     }
 
     onBudsAddressChanged: {
+        quickRetries = 0
         resetData()
         refresh()
+    }
+
+    onAncChanged: {
+        if (budsAddress !== "" && anc !== "") {
+            Plasmoid.configuration.lastAddress = budsAddress
+            Plasmoid.configuration.lastMode = anc
+        }
+    }
+
+    // Right after connecting the buds often don't answer yet; until the
+    // first good read, try again every few seconds instead of every minute.
+    property int quickRetries: 0
+    readonly property int maxQuickRetries: 10
+
+    function retrySoon() {
+        if (hasData || quickRetries >= maxQuickRetries) return false
+        quickRetries++
+        quickRetry.restart()
+        return true
+    }
+
+    Timer {
+        id: quickRetry
+        interval: 3000
+        onTriggered: root.refresh()
     }
 
     // ---- running the helper -------------------------------------------
@@ -198,7 +226,10 @@ PlasmoidItem {
             const line = raw.trim()
             let m
             if (line === "disconnected") {
-                return   // BlueZ will report it too; budsDevice goes away
+                // BlueZ may still be finishing the connection; if the buds
+                // really left, budsDevice goes away and the retry does nothing
+                retrySoon()
+                return
             } else if ((m = line.match(/^error (.*)$/))) {
                 err = m[1]
             } else if ((m = line.match(/^(case|left bud|right bud):\s+(?:(\d+)% \((.*)\)|unknown)$/))) {
@@ -211,6 +242,7 @@ PlasmoidItem {
             }
         }
         if (!sawBattery) {
+            if (err !== "pbpctrl not found" && retrySoon()) return
             // keep the last good values; just say what went wrong
             link = err === "pbpctrl not found" ? "missing" : "error"
             errorText = err || i18n("unexpected answer from pbpctrl")
@@ -275,7 +307,7 @@ PlasmoidItem {
         // settings; plain headphones until the mode is known.
         Kirigami.Icon {
             id: trayIcon
-            readonly property var mode: root.ready ? root.ancModes.find(m => m.value === root.anc) : undefined
+            readonly property var mode: root.present && root.anc ? root.ancModes.find(m => m.value === root.anc) : undefined
             anchors.fill: parent
             source: mode ? Qt.resolvedUrl("../icons/" + mode.icon + ".svg") : Plasmoid.icon
             isMask: mode !== undefined

@@ -19,6 +19,13 @@
     <entry name="lowLevel" type="Int">
       <default>20</default>
     </entry>
+    <!-- last noise control mode seen, shown while the buds reconnect -->
+    <entry name="lastAddress" type="String">
+      <default></default>
+    </entry>
+    <entry name="lastMode" type="String">
+      <default></default>
+    </entry>
     <entry name="includeAdaptive" type="Bool">
       <default>true</default>
     </entry>
