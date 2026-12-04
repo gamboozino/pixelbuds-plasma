@@ -88,7 +88,7 @@ PlasmoidItem {
 
     function ageText(time) {
         const minutes = Math.floor(Math.max(now - time, 0) / 60000)
-        if (minutes < 1) return i18n("just now")
+        if (minutes < 1) return ""   // too fresh to be worth a label
         if (minutes < 60) return i18np("%1 min ago", "%1 min ago", minutes)
         const hours = Math.floor(minutes / 60)
         if (hours < 24) return i18np("%1 h ago", "%1 h ago", hours)
@@ -141,7 +141,10 @@ PlasmoidItem {
         if (b.left.level >= 0) parts.push(i18n("Left %1%", b.left.level))
         if (b.right.level >= 0) parts.push(i18n("Right %1%", b.right.level))
         if (b["case"].level >= 0) parts.push(i18n("Case %1%", b["case"].level))
-        else if (lastCase) parts.push(i18n("Case %1% (%2)", lastCase.level, ageText(lastCase.time)))
+        else if (lastCase) {
+            const age = ageText(lastCase.time)
+            parts.push(age ? i18n("Case %1% (%2)", lastCase.level, age) : i18n("Case %1%", lastCase.level))
+        }
         if (anc) parts.push(ancLabel(anc))
         return parts.join(" · ")
     }
@@ -474,8 +477,10 @@ PlasmoidItem {
                         HoverHandler { id: cardHover }
                         PlasmaComponents3.ToolTip {
                             visible: cardHover.hovered && card.modelData.key === "case" && card.live.level < 0
-                            text: card.stale
+                            text: card.stale && root.ageText(root.lastCase.time)
                                 ? i18n("Last reading, %1. The case only reports while a bud is inside it.", root.ageText(root.lastCase.time))
+                                : card.stale
+                                ? i18n("Last reading. The case only reports while a bud is inside it.")
                                 : i18n("The case only reports while a bud is inside it.")
                         }
 
@@ -507,8 +512,8 @@ PlasmoidItem {
                             }
                             PlasmaComponents3.Label {
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: card.stale
-                                text: root.ageText(root.lastCase ? root.lastCase.time : 0)
+                                visible: card.stale && text !== ""
+                                text: card.stale ? root.ageText(root.lastCase.time) : ""
                                 font: Kirigami.Theme.smallFont
                                 opacity: 0.6
                             }
