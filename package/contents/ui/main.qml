@@ -268,10 +268,15 @@ PlasmoidItem {
             else root.expanded = !root.expanded
         }
 
+        // Shows the current noise control mode, like the phone's quick
+        // settings; plain headphones until the mode is known.
         Kirigami.Icon {
             id: trayIcon
+            readonly property var mode: root.ready ? root.ancModes.find(m => m.value === root.anc) : undefined
             anchors.fill: parent
-            source: Plasmoid.icon
+            source: mode ? Qt.resolvedUrl("../icons/" + mode.icon + ".svg") : Plasmoid.icon
+            isMask: mode !== undefined
+            color: Kirigami.Theme.textColor
             opacity: root.present ? 1 : 0.5
         }
 

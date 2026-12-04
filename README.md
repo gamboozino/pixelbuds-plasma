@@ -26,6 +26,7 @@ It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all 
 
 - Left click opens the popup with battery levels and noise control.
 - Middle click switches to the next noise control mode.
+- The tray icon shows the current noise control mode (plain headphones until it is known).
 - A small red dot appears on the icon when a bud drops to the low level (20% by default).
 - The tray entry hides itself while the buds aren't connected, and comes back as soon as they connect.
 
