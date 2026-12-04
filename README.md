@@ -20,7 +20,7 @@ It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all 
    ./install.sh
    ```
 
-3. Add "Pixel Buds" to a panel, or turn it on under System Tray Settings > Entries.
+   This also turns on its system tray entry. Run it again after pulling changes; it updates the widget and turns the entry back on. You can also add "Pixel Buds" to a panel instead.
 
 ## Use
 
