@@ -437,7 +437,7 @@ PlasmoidItem {
     // stretch the tiles or leave space empty, everything is drawn at its
     // natural proportions and scaled up to the space there is.
     property real uiScale: 1
-    readonly property real labelPointSize: Kirigami.Theme.defaultFont.pointSize * 1.15 * uiScale
+    readonly property real labelPointSize: Kirigami.Theme.defaultFont.pointSize * 1.15   // text does not scale with the popup
 
     function batteryIcon(bat) {
         if (bat.level < 0) return "battery-missing-symbolic"
@@ -547,7 +547,7 @@ PlasmoidItem {
                             Kirigami.Heading {
                                 Layout.alignment: Qt.AlignHCenter
                                 level: 1
-                                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.35 * root.uiScale
+                                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.35
                                 text: card.known ? i18n("%1%", card.bat.level) : "–"
                                 color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
                                     ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
