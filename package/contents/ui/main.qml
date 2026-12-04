@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents3
@@ -60,6 +61,8 @@ PlasmoidItem {
         }
     }
     property var batteries: emptyBatteries()
+    // "in case" / "out of case" / "" (unknown) per bud
+    property var placement: ({ left: "", right: "" })
 
     readonly property string warningText: {
         if (link === "missing") return i18n("pbpctrl is not installed")
@@ -154,6 +157,9 @@ PlasmoidItem {
         lastCase = null
         hasData = false
         settingValues = ({})
+        placement = ({ left: "", right: "" })
+        eqValues = null
+        eqDraft = null
         link = "none"
         errorText = ""
         setError = ""
@@ -300,6 +306,7 @@ PlasmoidItem {
             return
         }
         const b = emptyBatteries()
+        const place = { left: "", right: "" }
         let sawBattery = false, err = "", newAnc = "", newAncError = ""
         for (const raw of out.split("\n")) {
             const line = raw.trim()
@@ -319,6 +326,8 @@ PlasmoidItem {
                 if (m[2] !== undefined)
                     b[key] = { level: Math.min(parseInt(m[2]), 100), charging: m[3] === "charging" }
                 sawBattery = true
+            } else if ((m = line.match(/^place (left|right) bud:\s+(in case|out of case)$/))) {
+                place[m[1]] = m[2]
             } else if ((m = line.match(/^anc: (off|active|aware|adaptive)$/))) {
                 newAnc = m[1]
             } else if ((m = line.match(/^anc: (.*)$/))) {
@@ -335,6 +344,7 @@ PlasmoidItem {
             return
         }
         batteries = b
+        placement = place
         if (b["case"].level >= 0) {
             lastCase = { level: b["case"].level, time: Date.now() }
             saveState("case", [String(lastCase.level), String(lastCase.time)])
@@ -415,6 +425,9 @@ PlasmoidItem {
             for (const line of out.split("\n")) {
                 const m = line.trim().match(/^setting (ohd|speech-detection|multipoint) (true|false)$/)
                 if (m) values[m[1]] = m[2] === "true"
+                const e = line.trim().match(/^eq((?: -?\d+(?:\.\d+)?){5})$/)
+                if (e && pendingEqSets === 0 && eqDraft === null)
+                    eqValues = e[1].trim().split(" ").map(Number)
             }
             settingValues = values
             // nothing known yet (the buds didn't answer): try again soon
@@ -430,6 +443,64 @@ PlasmoidItem {
         id: settingsRetry
         interval: 3000
         onTriggered: root.readSettings()
+    }
+
+    // ---- equalizer --------------------------------------------------------
+
+    readonly property var eqBands: [i18n("Low bass"), i18n("Bass"), i18n("Mid"), i18n("Treble"), i18n("Upper treble")]
+    property var eqValues: null    // five dB values from the buds, or null
+    property var eqDraft: null     // values while a slider is being moved
+    property int pendingEqSets: 0
+    readonly property var eqShown: eqDraft || eqValues || [0, 0, 0, 0, 0]
+
+    function formatDb(v) {
+        return (v > 0 ? "+" : "") + v.toFixed(1)
+    }
+
+    function moveEq(band, value) {
+        const d = (eqDraft || eqValues || [0, 0, 0, 0, 0]).slice()
+        d[band] = value
+        eqDraft = d
+        eqCommit.restart()
+    }
+
+    // sent once the slider is let go (or shortly after wheel/keyboard steps)
+    Timer {
+        id: eqCommit
+        interval: 400
+        onTriggered: root.commitEq()
+    }
+
+    function commitEq() {
+        if (eqDraft === null || eqSliderHeld) return
+        const values = eqDraft
+        eqDraft = null
+        if (eqValues && values.every((v, i) => v === eqValues[i])) return
+        setEq(values)
+    }
+    property bool eqSliderHeld: false
+
+    function setEq(values) {
+        if (!ready) return
+        const previous = eqValues
+        eqValues = values
+        pendingEqSets++
+        const address = budsAddress
+        run(["set-eq", pbpctrlCmd, address].concat(values.map(v => v.toFixed(1))), (out) => {
+            pendingEqSets--
+            if (address !== budsAddress) return
+            if (/^ok$/m.test(out)) {
+                settingError = ""
+                return
+            }
+            const m = out.match(/^error (.*)$/m)
+            settingError = i18n("Could not change the equalizer: %1", m ? m[1] : i18n("the buds are not connected"))
+            settingErrorClear.restart()
+            if (pendingEqSets === 0) {
+                eqValues = previous
+                readSettings()   // the buds may still have applied it
+            }
+        })
     }
 
     function setSetting(key, value) {
@@ -533,7 +604,9 @@ PlasmoidItem {
     fullRepresentation: PlasmaExtras.Representation {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 18
         Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-        Layout.minimumHeight: root.ready ? contentColumn.implicitHeight + root.gap * 2 : Kirigami.Units.gridUnit * 12
+        Layout.minimumHeight: root.ready
+            ? Math.min(contentColumn.implicitHeight + root.gap * 2, Kirigami.Units.gridUnit * 32)
+            : Kirigami.Units.gridUnit * 12
         Layout.preferredHeight: Layout.minimumHeight
         collapseMarginsHint: true
 
@@ -563,14 +636,21 @@ PlasmoidItem {
             }
         }
 
+        // scrolls when the equalizer makes it taller than the popup
+        PlasmaComponents3.ScrollView {
+            id: scroll
+            anchors.fill: parent
+            visible: root.ready
+            contentWidth: availableWidth
+            contentHeight: contentColumn.implicitHeight + root.gap * 2
+            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
         ColumnLayout {
             id: contentColumn
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: root.gap
+            x: root.gap
+            y: root.gap
+            width: scroll.availableWidth - root.gap * 2
             spacing: root.gap
-            visible: root.ready
 
             // Battery: left bud, case, right bud
             RowLayout {
@@ -631,7 +711,10 @@ PlasmoidItem {
                             }
                             PlasmaComponents3.Label {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: card.modelData.label
+                                text: card.modelData.key !== "case" && root.placement[card.modelData.key] === "in case"
+                                    ? i18n("%1 · in case", card.modelData.label) : card.modelData.label
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: cardColumn.width
                                 opacity: 0.7
                             }
                         }
@@ -733,6 +816,75 @@ PlasmoidItem {
                 }
             }
 
+            // Equalizer: collapsed by default; the open/closed state is kept
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                visible: root.eqValues !== null
+
+                Kirigami.Separator { Layout.fillWidth: true }
+
+                PlasmaComponents3.ItemDelegate {
+                    Layout.fillWidth: true
+                    text: i18n("Equalizer")
+                    icon.name: Plasmoid.configuration.eqExpanded ? "arrow-down" : "arrow-right"
+                    onClicked: Plasmoid.configuration.eqExpanded = !Plasmoid.configuration.eqExpanded
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    visible: Plasmoid.configuration.eqExpanded
+                    spacing: 0
+
+                    Repeater {
+                        model: root.eqBands
+                        delegate: ColumnLayout {
+                            id: band
+                            required property string modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            spacing: Kirigami.Units.smallSpacing
+
+                            PlasmaComponents3.Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: root.formatDb(root.eqShown[band.index])
+                                font: Kirigami.Theme.smallFont
+                            }
+                            PlasmaComponents3.Slider {
+                                id: eqSlider
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                                orientation: Qt.Vertical
+                                from: -6
+                                to: 6
+                                stepSize: 0.5
+                                snapMode: QQC2.Slider.SnapAlways
+                                value: root.eqShown[band.index]
+                                onMoved: {
+                                    root.moveEq(band.index, value)
+                                    // moving overrides "value"; follow the draft again
+                                    value = Qt.binding(() => root.eqShown[band.index])
+                                }
+                                onPressedChanged: {
+                                    root.eqSliderHeld = pressed
+                                    if (!pressed) root.commitEq()
+                                }
+                            }
+                            PlasmaComponents3.Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: band.modelData
+                                wrapMode: Text.WordWrap
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.7
+                            }
+                        }
+                    }
+                }
+            }
+
             // Errors after the first good read keep the last values on screen.
             RowLayout {
                 Layout.fillWidth: true
@@ -750,6 +902,7 @@ PlasmoidItem {
                     font: Kirigami.Theme.smallFont
                 }
             }
+        }
         }
     }
 }

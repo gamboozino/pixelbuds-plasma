@@ -3,7 +3,8 @@
 #
 #   pbp.sh status  <pbpctrl> <address>
 #   pbp.sh set-anc <pbpctrl> <address> <off|active|aware|adaptive>
-#   pbp.sh settings <pbpctrl> <address>      -> "setting <name> true|false"
+#   pbp.sh set-eq <pbpctrl> <address> <low-bass> <bass> <mid> <treble> <upper-treble>
+#   pbp.sh settings <pbpctrl> <address>      -> "setting <name> true|false", "eq <5 values>"
 #                                               or "setting-error <name> <message>"
 #   pbp.sh set-setting <pbpctrl> <address> <ohd|speech-detection|multipoint> <true|false>
 #
@@ -121,7 +122,15 @@ run() {
 
 case "$cmd" in
 status)
-    run show battery || exit 0
+    # "show runtime" has battery and placement in one read; print the battery
+    # lines as they are and placement as "place <bud>: in case|out of case"
+    rt=$(run show runtime) || { printf '%s\n' "$rt"; exit 0; }
+    printf '%s\n' "$rt" | awk '
+        /^battery:/   { s = "b"; next }
+        /^placement:/ { s = "p"; next }
+        /^[^ ]/       { s = "" }
+        s == "b" && NF { sub(/^ +/, ""); print }
+        s == "p" && NF { sub(/^ +/, ""); print "place " $0 }'
     if anc=$(run get anc); then
         echo "anc: $anc"
     else
@@ -139,6 +148,29 @@ settings)
             echo "setting-error $s ${v#error }"
         fi
     done
+    # "[-3.50, 0.50, 1.00, -1.00, 2.50]" -> "eq -3.50 0.50 1.00 -1.00 2.50"
+    if v=$(run get eq); then
+        echo "eq $(printf '%s' "$v" | tr -d '[],')"
+    else
+        echo "setting-error eq ${v#error }"
+    fi
+    ;;
+set-eq)
+    # five bands, -6.0 .. 6.0 each
+    shift 3
+    [ $# -eq 5 ] || { echo "error need five values"; exit 0; }
+    for v in "$@"; do
+        case "$v" in
+            ""|*[!0-9.-]*|*-*-*|?*-*) echo "error bad value"; exit 0 ;;
+        esac
+        awk -v v="$v" 'BEGIN { exit !(v + 0 >= -6 && v + 0 <= 6) }' || { echo "error value out of range"; exit 0; }
+    done
+    # "--" so negative values aren't taken for options
+    if out=$(run set eq -- "$@"); then
+        echo "ok"
+    else
+        printf '%s\n' "$out"
+    fi
     ;;
 set-setting)
     case "$4" in ohd|speech-detection|multipoint) ;; *) echo "error unknown setting"; exit 0 ;; esac
