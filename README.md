@@ -4,6 +4,8 @@ A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for 
 
 It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
 
+![The popup: battery for the left bud, case and right bud, and the four noise control modes](docs/popup.png)
+
 ## Requirements
 
 - KDE Plasma 6 with BlueZ (the `bluetoothctl` command; on Arch it's in `bluez-utils`)
