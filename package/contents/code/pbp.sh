@@ -3,6 +3,8 @@
 #
 #   pbp.sh status  <pbpctrl> <address>
 #   pbp.sh set-anc <pbpctrl> <address> <off|active|aware|adaptive>
+#   pbp.sh settings <pbpctrl> <address>      -> "setting <name> true|false"
+#   pbp.sh set-setting <pbpctrl> <address> <ohd|speech-detection|multipoint> <true|false>
 #
 # "status" prints the lines of "pbpctrl show battery", then "anc: <mode>" or
 # "anc-error <message>". "set-anc" prints "ok". Anything else is
@@ -123,6 +125,24 @@ status)
         echo "anc: $anc"
     else
         echo "anc-${anc}"    # "anc-error <message>"
+    fi
+    ;;
+settings)
+    for s in ohd speech-detection multipoint; do
+        if v=$(run get "$s"); then
+            echo "setting $s $v"
+        else
+            echo "setting-error $s ${v#error }"
+        fi
+    done
+    ;;
+set-setting)
+    case "$4" in ohd|speech-detection|multipoint) ;; *) echo "error unknown setting"; exit 0 ;; esac
+    case "$5" in true|false) ;; *) echo "error bad value"; exit 0 ;; esac
+    if out=$(run set "$4" "$5"); then
+        echo "ok"
+    else
+        printf '%s\n' "$out"
     fi
     ;;
 set-anc)

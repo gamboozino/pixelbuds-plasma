@@ -153,6 +153,7 @@ PlasmoidItem {
         savedMode = ""
         lastCase = null
         hasData = false
+        settingValues = ({})
         link = "none"
         errorText = ""
         setError = ""
@@ -164,6 +165,7 @@ PlasmoidItem {
         resetData()
         loadState()
         refresh()
+        readSettings()
     }
 
     // the buds keep their mode in the case, so start from the last one seen
@@ -371,6 +373,60 @@ PlasmoidItem {
         onTriggered: root.setError = ""
     }
 
+    // ---- on/off settings ------------------------------------------------
+
+    readonly property var settingRows: [
+        { key: "ohd", label: i18n("In-ear detection"),
+          help: i18n("Pause playback when you take a bud out") },
+        { key: "speech-detection", label: i18n("Conversation detection"),
+          help: i18n("Switch to Transparency while you talk") },
+        { key: "multipoint", label: i18n("Multipoint"),
+          help: i18n("Stay connected to two devices at once") }
+    ]
+    // key -> true/false; undefined while unknown (row hidden)
+    property var settingValues: ({})
+    property int pendingSettingSets: 0
+    property bool settingsQueued: false
+
+    // read less often than battery: on connect and when the popup opens
+    function readSettings() {
+        if (budsAddress === "" || settingsQueued) return
+        settingsQueued = true
+        const address = budsAddress
+        run(["settings", pbpctrlCmd, address], (out) => {
+            settingsQueued = false
+            if (address !== budsAddress) { readSettings(); return }
+            if (pendingSettingSets > 0) return
+            const values = {}
+            for (const line of out.split("\n")) {
+                const m = line.trim().match(/^setting (ohd|speech-detection|multipoint) (true|false)$/)
+                if (m) values[m[1]] = m[2] === "true"
+            }
+            settingValues = values
+        })
+    }
+
+    function setSetting(key, value) {
+        if (!ready || settingValues[key] === value) return
+        const previous = settingValues[key]
+        const optimistic = Object.assign({}, settingValues)
+        optimistic[key] = value
+        settingValues = optimistic
+        pendingSettingSets++
+        const address = budsAddress
+        run(["set-setting", pbpctrlCmd, address, key, value ? "true" : "false"], (out) => {
+            pendingSettingSets--
+            if (address !== budsAddress) return
+            if (/^ok$/m.test(out)) return
+            const m = out.match(/^error (.*)$/m)
+            setError = i18n("Could not change the setting: %1", m ? m[1] : i18n("the buds are not connected"))
+            setErrorClear.restart()
+            const reverted = Object.assign({}, settingValues)
+            reverted[key] = previous
+            settingValues = reverted
+        })
+    }
+
     function cycleAnc() {
         if (!ready || !anc) return
         const values = ancModes.map(m => m.value)
@@ -390,7 +446,7 @@ PlasmoidItem {
         function onPbpctrlPathChanged() { root.refresh() }
     }
 
-    onExpandedChanged: if (root.expanded) root.refresh()
+    onExpandedChanged: if (root.expanded) { root.refresh(); root.readSettings() }
 
     // ---- panel icon -----------------------------------------------------
 
@@ -430,14 +486,8 @@ PlasmoidItem {
 
     // ---- popup ----------------------------------------------------------
 
-    // one gap for the popup edge, between cards, between tiles and between
-    // the two sections
+    // Native Plasma sizes: normal text, standard spacing and icon sizes.
     readonly property int gap: Kirigami.Units.smallSpacing * 2
-    // The tray makes every popup at least 24 grid units square. Rather than
-    // stretch the tiles or leave space empty, everything is drawn at its
-    // natural proportions and scaled up to the space there is.
-    property real uiScale: 1
-    readonly property real labelPointSize: Kirigami.Theme.defaultFont.pointSize * 1.15   // text does not scale with the popup
 
     function batteryIcon(bat) {
         if (bat.level < 0) return "battery-missing-symbolic"
@@ -445,21 +495,15 @@ PlasmoidItem {
         return "battery-" + step + (bat.charging ? "-charging" : "") + "-symbolic"
     }
 
+    function tileColor(base, alpha) {
+        return Qt.rgba(base.r, base.g, base.b, alpha)
+    }
+
     fullRepresentation: PlasmaExtras.Representation {
-        id: popup
         Layout.minimumWidth: Kirigami.Units.gridUnit * 18
         Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 17
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 17
-
-        // natural layout is about 18 x 16.5 grid units at scale 1
-        Binding {
-            target: root
-            property: "uiScale"
-            value: Math.max(1, Math.min(1.6,
-                (popup.width - root.gap * 2) / (Kirigami.Units.gridUnit * 18),
-                (popup.height - root.gap * 2) / (Kirigami.Units.gridUnit * 16.5)))
-        }
+        Layout.minimumHeight: root.ready ? contentColumn.implicitHeight + root.gap * 2 : Kirigami.Units.gridUnit * 12
+        Layout.preferredHeight: Layout.minimumHeight
         collapseMarginsHint: true
 
         PlasmaExtras.PlaceholderMessage {
@@ -490,12 +534,14 @@ PlasmoidItem {
 
         ColumnLayout {
             id: contentColumn
-            anchors.fill: parent
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.margins: root.gap
             spacing: root.gap
             visible: root.ready
 
-            // Battery: three cards side by side
+            // Battery: left bud, case, right bud
             RowLayout {
                 Layout.fillWidth: true
                 spacing: root.gap
@@ -517,9 +563,9 @@ PlasmoidItem {
 
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + root.gap * 1.5 * root.uiScale
+                        implicitHeight: cardColumn.implicitHeight + root.gap * 2
                         radius: Kirigami.Units.smallSpacing
-                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+                        color: root.tileColor(Kirigami.Theme.textColor, 0.06)
 
                         HoverHandler { id: cardHover }
                         PlasmaComponents3.ToolTip {
@@ -534,20 +580,19 @@ PlasmoidItem {
                         ColumnLayout {
                             id: cardColumn
                             anchors.centerIn: parent
-                            width: parent.width - Kirigami.Units.smallSpacing * 2
+                            width: parent.width - root.gap
                             spacing: 0
 
                             Kirigami.Icon {
                                 Layout.alignment: Qt.AlignHCenter
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                Layout.preferredHeight: Layout.preferredWidth
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                                 source: root.batteryIcon(card.bat)
                                 opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
                             }
                             Kirigami.Heading {
                                 Layout.alignment: Qt.AlignHCenter
-                                level: 1
-                                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.35
+                                level: 3
                                 text: card.known ? i18n("%1%", card.bat.level) : "–"
                                 color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
                                     ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
@@ -556,7 +601,6 @@ PlasmoidItem {
                             PlasmaComponents3.Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: card.modelData.label
-                                font.pointSize: root.labelPointSize
                                 opacity: 0.7
                             }
                         }
@@ -564,10 +608,9 @@ PlasmoidItem {
                 }
             }
 
-            // Noise control: 2x2 buttons filling the rest
+            // Noise control: 2x2 tiles, in the phone's order
             GridLayout {
                 Layout.fillWidth: true
-                Layout.fillHeight: true   // takes up whatever the scaling leaves
                 columns: 2
                 rowSpacing: root.gap
                 columnSpacing: root.gap
@@ -578,9 +621,8 @@ PlasmoidItem {
                         id: ancTile
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
                         Layout.preferredWidth: 1
-                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 3 * root.uiScale
+                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 2
                         text: modelData.label
                         // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
@@ -588,19 +630,18 @@ PlasmoidItem {
 
                         // each mode is its own tile; the current one uses the accent colour
                         background: Rectangle {
-                            readonly property color base: ancTile.checked
-                                ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
                             radius: Kirigami.Units.smallSpacing
-                            color: Qt.rgba(base.r, base.g, base.b,
-                                           ancTile.checked ? 0.25
-                                           : ancTile.down ? 0.16
-                                           : ancTile.hovered ? 0.11 : 0.06)
+                            color: root.tileColor(ancTile.checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor,
+                                                  ancTile.checked ? 0.25
+                                                  : ancTile.down ? 0.16
+                                                  : ancTile.hovered ? 0.11 : 0.06)
                             border.width: ancTile.checked || ancTile.visualFocus ? 1 : 0
                             border.color: Kirigami.Theme.highlightColor
                         }
 
-                        // icon and label kept together in the middle of the button
+                        // icon and label kept together in the middle of the tile
                         contentItem: Item {
+                            implicitHeight: tileColumn.implicitHeight
                             ColumnLayout {
                                 id: tileColumn
                                 anchors.centerIn: parent
@@ -609,7 +650,7 @@ PlasmoidItem {
                                 Kirigami.Icon {
                                     Layout.alignment: Qt.AlignHCenter
                                     Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                                    Layout.preferredHeight: Layout.preferredWidth
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                                     source: Qt.resolvedUrl("../icons/" + modelData.icon + ".svg")
                                     isMask: true
                                     color: Kirigami.Theme.textColor
@@ -619,10 +660,40 @@ PlasmoidItem {
                                     horizontalAlignment: Text.AlignHCenter
                                     text: modelData.label
                                     wrapMode: Text.WordWrap
-                                    font.pointSize: root.labelPointSize
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // On/off settings, in Plasma's own switch style
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                visible: root.settingRows.some(r => root.settingValues[r.key] !== undefined)
+
+                Kirigami.Separator {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Kirigami.Units.smallSpacing
+                }
+
+                Repeater {
+                    model: root.settingRows
+                    delegate: PlasmaComponents3.SwitchDelegate {
+                        id: settingRow
+                        required property var modelData
+                        readonly property var value: root.settingValues[modelData.key]
+                        Layout.fillWidth: true
+                        visible: value !== undefined
+                        text: modelData.label
+                        checked: value === true
+                        onToggled: {
+                            root.setSetting(modelData.key, checked)
+                            // a click overrides "checked"; put the binding back
+                            checked = Qt.binding(() => settingRow.value === true)
+                        }
+                        PlasmaComponents3.ToolTip { text: settingRow.modelData.help }
                     }
                 }
             }
