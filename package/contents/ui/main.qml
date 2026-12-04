@@ -469,6 +469,7 @@ PlasmoidItem {
                         readonly property bool known: bat.level >= 0
 
                         Layout.fillWidth: true
+                        Layout.fillHeight: true   // all three cards share one height
                         Layout.preferredWidth: 1
                         implicitHeight: cardColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
                         radius: Kirigami.Units.smallSpacing
@@ -509,13 +510,6 @@ PlasmoidItem {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: card.modelData.label
                                 opacity: 0.7
-                            }
-                            PlasmaComponents3.Label {
-                                Layout.alignment: Qt.AlignHCenter
-                                visible: card.stale && text !== ""
-                                text: card.stale ? root.ageText(root.lastCase.time) : ""
-                                font: Kirigami.Theme.smallFont
-                                opacity: 0.6
                             }
                         }
                     }

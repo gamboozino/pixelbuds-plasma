@@ -30,7 +30,7 @@ It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all 
 - A small red dot appears on the icon when a bud drops to the low level (20% by default).
 - The tray entry hides itself while the buds aren't connected, and comes back as soon as they connect.
 
-The case only reports its battery while at least one bud is inside it. Otherwise the widget shows its last reading, dimmed, with how long ago it was taken.
+The case only reports its battery while at least one bud is inside it. Otherwise the widget shows its last reading, dimmed; hover it to see how long ago it was taken.
 
 The widget follows Bluetooth connections through BlueZ and only runs pbpctrl while the buds are connected, so it never wakes or reconnects them. It picks the first connected Pixel Buds Pro or Pro 2; with more than one pair, set the address in the widget settings.
 
