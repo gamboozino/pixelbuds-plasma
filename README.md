@@ -4,7 +4,7 @@ A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for 
 
 It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
 
-![The popup: battery for the left bud, case and right bud, the four noise control modes, and switches for in-ear detection, conversation detection and multipoint](docs/popup.png)
+<img src="docs/popup.png" width="470" alt="The popup in the system tray: battery for the left bud, case and right bud, the four noise control modes, and switches for in-ear detection, conversation detection and multipoint">
 
 ## Requirements
 
