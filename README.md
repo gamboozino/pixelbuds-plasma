@@ -26,7 +26,7 @@ It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all 
 
 - Left click opens the popup with battery levels and noise control.
 - Middle click switches to the next noise control mode.
-- The icon badge shows the lower of the two bud levels.
+- A small red dot appears on the icon when a bud drops to the low level (20% by default).
 - The tray entry hides itself while the buds aren't connected.
 
 The case only reports its battery while at least one bud is inside it.
@@ -38,7 +38,7 @@ The widget only runs pbpctrl while BlueZ reports the buds as connected, so it ne
 - pbpctrl command
 - device address (empty picks the first connected Pixel Buds)
 - refresh interval (default 60 seconds; the connection check runs every 10 seconds)
-- battery badge on the icon
+- low battery dot and its level
 - whether Adaptive appears in the list
 
 ## License

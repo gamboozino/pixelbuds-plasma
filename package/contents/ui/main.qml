@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents3
@@ -56,7 +57,7 @@ PlasmoidItem {
         return url.replace(/^file:\/\//, "")
     }
 
-    Plasmoid.icon: "audio-headphones"
+    Plasmoid.icon: "audio-headphones-symbolic"
     Plasmoid.status: connected ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
 
     toolTipMainText: connected ? deviceName : i18n("Pixel Buds")
@@ -180,6 +181,8 @@ PlasmoidItem {
 
     // ---- panel icon -----------------------------------------------------
 
+    readonly property bool budsLow: connected && budsLevel >= 0 && budsLevel <= Plasmoid.configuration.lowLevel
+
     compactRepresentation: MouseArea {
         id: compact
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -190,63 +193,39 @@ PlasmoidItem {
         }
 
         Kirigami.Icon {
+            id: trayIcon
             anchors.fill: parent
             source: Plasmoid.icon
             active: compact.containsMouse
             opacity: root.connected ? 1 : 0.5
         }
 
+        // Small dot in the corner, only when a bud is low.
         Rectangle {
-            visible: Plasmoid.configuration.showPercentage && root.connected && root.budsLevel >= 0
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            width: Math.max(height, badgeLabel.implicitWidth + Kirigami.Units.smallSpacing)
-            height: Math.round(parent.height * 0.45)
-            radius: height / 2
-            color: root.budsLevel <= 15 ? Kirigami.Theme.negativeBackgroundColor : Kirigami.Theme.backgroundColor
-            border.color: Kirigami.Theme.textColor
-            border.width: 1
-            opacity: 0.9
-
-            PlasmaComponents3.Label {
-                id: badgeLabel
-                anchors.centerIn: parent
-                text: root.budsLevel
-                font.pixelSize: Math.max(parent.height * 0.75, 6)
-                color: Kirigami.Theme.textColor
-            }
+            visible: Plasmoid.configuration.lowBatteryDot && root.budsLow
+            anchors.right: trayIcon.right
+            anchors.bottom: trayIcon.bottom
+            width: Math.max(Math.round(trayIcon.width * 0.3), 5)
+            height: width
+            radius: width / 2
+            color: Kirigami.Theme.negativeTextColor
         }
     }
 
     // ---- popup ----------------------------------------------------------
 
-    fullRepresentation: PlasmaExtras.Representation {
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 12
-        collapseMarginsHint: true
+    function batteryIcon(bat) {
+        if (bat.level < 0) return "battery-missing-symbolic"
+        const step = String(Math.round(bat.level / 10) * 10).padStart(3, "0")
+        return "battery-" + step + (bat.charging ? "-charging" : "") + "-symbolic"
+    }
 
-        header: PlasmaExtras.PlasmoidHeading {
-            RowLayout {
-                anchors.fill: parent
-                Kirigami.Heading {
-                    Layout.fillWidth: true
-                    level: 3
-                    text: root.connected ? root.deviceName : i18n("Pixel Buds")
-                    elide: Text.ElideRight
-                }
-                PlasmaComponents3.BusyIndicator {
-                    visible: root.busy
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                }
-                PlasmaComponents3.ToolButton {
-                    icon.name: "view-refresh"
-                    onClicked: root.refresh()
-                    PlasmaComponents3.ToolTip { text: i18n("Refresh") }
-                }
-            }
-        }
+    fullRepresentation: PlasmaExtras.Representation {
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 15
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 14
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 16
+        collapseMarginsHint: true
 
         PlasmaExtras.PlaceholderMessage {
             anchors.centerIn: parent
@@ -273,11 +252,10 @@ PlasmoidItem {
             spacing: Kirigami.Units.largeSpacing
             visible: root.connected
 
-            GridLayout {
+            // Battery: three cards side by side
+            RowLayout {
                 Layout.fillWidth: true
-                columns: 3
-                columnSpacing: Kirigami.Units.largeSpacing
-                rowSpacing: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.smallSpacing
 
                 Repeater {
                     model: [
@@ -285,83 +263,82 @@ PlasmoidItem {
                         { key: "right", label: i18n("Right") },
                         { key: "case", label: i18n("Case") }
                     ]
-                    delegate: Item {
+                    delegate: Rectangle {
+                        id: card
                         required property var modelData
                         readonly property var bat: root.batteries[modelData.key]
-                        Layout.columnSpan: 3
-                        Layout.fillWidth: true
-                        implicitHeight: row.implicitHeight
+                        readonly property bool known: bat.level >= 0
 
-                        RowLayout {
-                            id: row
-                            anchors.fill: parent
-                            spacing: Kirigami.Units.largeSpacing
-                            PlasmaComponents3.Label {
-                                text: modelData.label
-                                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
-                            }
-                            PlasmaComponents3.ProgressBar {
-                                Layout.fillWidth: true
-                                from: 0
-                                to: 100
-                                value: Math.max(bat.level, 0)
-                                enabled: bat.level >= 0
-                            }
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        implicitHeight: cardColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+                        radius: Kirigami.Units.cornerRadius
+                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
+
+                        HoverHandler { id: cardHover }
+                        PlasmaComponents3.ToolTip {
+                            visible: cardHover.hovered && !card.known && card.modelData.key === "case"
+                            text: i18n("The case only reports while a bud is inside it.")
+                        }
+
+                        ColumnLayout {
+                            id: cardColumn
+                            anchors.centerIn: parent
+                            width: parent.width - Kirigami.Units.smallSpacing * 2
+                            spacing: 0
+
                             Kirigami.Icon {
-                                source: "battery-charging"
-                                visible: bat.charging
-                                Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                                source: root.batteryIcon(card.bat)
+                                opacity: card.known ? 1 : 0.4
+                            }
+                            Kirigami.Heading {
+                                Layout.alignment: Qt.AlignHCenter
+                                level: 2
+                                text: card.known ? i18n("%1%", card.bat.level) : "–"
+                                color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
+                                    ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                                opacity: card.known ? 1 : 0.4
                             }
                             PlasmaComponents3.Label {
-                                text: bat.level >= 0 ? i18n("%1%", bat.level) : "–"
-                                horizontalAlignment: Text.AlignRight
-                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                                opacity: bat.level >= 0 ? 1 : 0.6
+                                Layout.alignment: Qt.AlignHCenter
+                                text: card.modelData.label
+                                opacity: 0.7
                             }
                         }
                     }
                 }
             }
 
-            PlasmaComponents3.Label {
+            // Noise control: 2x2 buttons filling the rest
+            GridLayout {
                 Layout.fillWidth: true
-                visible: root.batteries["case"].level < 0
-                text: i18n("The case only reports while a bud is inside it.")
-                wrapMode: Text.WordWrap
-                font: Kirigami.Theme.smallFont
-                opacity: 0.7
-            }
+                Layout.fillHeight: true
+                columns: 2
+                rowSpacing: Kirigami.Units.smallSpacing
+                columnSpacing: Kirigami.Units.smallSpacing
 
-            Kirigami.Separator { Layout.fillWidth: true }
-
-            Kirigami.Heading {
-                level: 5
-                text: i18n("Noise control")
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
                 Repeater {
                     model: root.ancModes
-                    delegate: PlasmaComponents3.RadioDelegate {
-                        id: ancDelegate
+                    delegate: PlasmaComponents3.ToolButton {
                         required property var modelData
                         Layout.fillWidth: true
-                        text: modelData.label
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 1
+                        Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
+                        display: QQC2.AbstractButton.TextUnderIcon
                         icon.name: modelData.icon
+                        icon.width: Kirigami.Units.iconSizes.smallMedium
+                        icon.height: Kirigami.Units.iconSizes.smallMedium
+                        text: modelData.label
+                        // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
-                        onToggled: {
-                            root.setAnc(modelData.value)
-                            // a click overrides "checked"; put the binding back
-                            ancDelegate.checked = Qt.binding(() => root.anc === ancDelegate.modelData.value)
-                        }
+                        onClicked: root.setAnc(modelData.value)
                     }
                 }
             }
-
-            Item { Layout.fillHeight: true }
         }
     }
 }

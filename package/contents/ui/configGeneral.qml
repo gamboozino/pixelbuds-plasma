@@ -7,7 +7,8 @@ KCM.SimpleKCM {
     property alias cfg_pbpctrlPath: pathField.text
     property alias cfg_deviceAddress: addressField.text
     property alias cfg_refreshSeconds: refreshSpin.value
-    property alias cfg_showPercentage: showPercentageBox.checked
+    property alias cfg_lowBatteryDot: lowDotBox.checked
+    property alias cfg_lowLevel: lowLevelSpin.value
     property alias cfg_includeAdaptive: adaptiveBox.checked
 
     Kirigami.FormLayout {
@@ -31,9 +32,18 @@ KCM.SimpleKCM {
             valueFromText: (text) => parseInt(text)
         }
         QQC2.CheckBox {
-            id: showPercentageBox
+            id: lowDotBox
             Kirigami.FormData.label: i18n("Icon:")
-            text: i18n("Show battery percentage")
+            text: i18n("Show a dot when a bud is low")
+        }
+        QQC2.SpinBox {
+            id: lowLevelSpin
+            Kirigami.FormData.label: i18n("Low battery at:")
+            from: 5
+            to: 50
+            stepSize: 5
+            textFromValue: (value) => i18n("%1%", value)
+            valueFromText: (text) => parseInt(text)
         }
         QQC2.CheckBox {
             id: adaptiveBox

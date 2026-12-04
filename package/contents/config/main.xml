@@ -13,8 +13,11 @@
     <entry name="refreshSeconds" type="Int">
       <default>60</default>
     </entry>
-    <entry name="showPercentage" type="Bool">
+    <entry name="lowBatteryDot" type="Bool">
       <default>true</default>
+    </entry>
+    <entry name="lowLevel" type="Int">
+      <default>20</default>
     </entry>
     <entry name="includeAdaptive" type="Bool">
       <default>true</default>
