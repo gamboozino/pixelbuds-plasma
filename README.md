@@ -1,4 +1,4 @@
-# Pixel Buds for Plasma
+# Pixel Buds Pro for Plasma
 
 A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for each bud and the case, switches noise control between Noise cancelling, Off, Adaptive and Transparency, and turns in-ear detection, conversation detection and multipoint on or off.
 
