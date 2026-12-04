@@ -471,7 +471,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         Layout.fillHeight: true   // all three cards share one height
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
+                        implicitHeight: cardColumn.implicitHeight + Kirigami.Units.mediumSpacing * 2
                         radius: Kirigami.Units.smallSpacing
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
 
@@ -493,14 +493,14 @@ PlasmoidItem {
 
                             Kirigami.Icon {
                                 Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.small
                                 source: root.batteryIcon(card.bat)
                                 opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
                             }
                             Kirigami.Heading {
                                 Layout.alignment: Qt.AlignHCenter
-                                level: 2
+                                level: 3
                                 text: card.known ? i18n("%1%", card.bat.level) : "–"
                                 color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
                                     ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
