@@ -422,6 +422,10 @@ PlasmoidItem {
 
     // ---- popup ----------------------------------------------------------
 
+    // one gap for the popup edge, between cards, between tiles and between
+    // the two sections
+    readonly property int gap: Kirigami.Units.smallSpacing * 2
+
     function batteryIcon(bat) {
         if (bat.level < 0) return "battery-missing-symbolic"
         const step = String(Math.round(bat.level / 10) * 10).padStart(3, "0")
@@ -463,14 +467,14 @@ PlasmoidItem {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.largeSpacing
+            anchors.margins: root.gap
+            spacing: root.gap
             visible: root.ready
 
             // Battery: three cards side by side
             RowLayout {
                 Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
+                spacing: root.gap
 
                 Repeater {
                     model: [
@@ -489,7 +493,7 @@ PlasmoidItem {
 
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + Kirigami.Units.smallSpacing
+                        implicitHeight: cardColumn.implicitHeight + root.gap
                         radius: Kirigami.Units.smallSpacing
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
 
@@ -539,8 +543,8 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 columns: 2
-                rowSpacing: Kirigami.Units.smallSpacing
-                columnSpacing: Kirigami.Units.smallSpacing
+                rowSpacing: root.gap
+                columnSpacing: root.gap
 
                 Repeater {
                     model: root.ancModes
