@@ -28,6 +28,16 @@
     <entry name="lastMode" type="String">
       <default></default>
     </entry>
+    <!-- last case battery reading (time in ms since 1970, as text) -->
+    <entry name="caseAddress" type="String">
+      <default></default>
+    </entry>
+    <entry name="caseLevel" type="Int">
+      <default>-1</default>
+    </entry>
+    <entry name="caseTime" type="String">
+      <default></default>
+    </entry>
     <entry name="includeAdaptive" type="Bool">
       <default>true</default>
     </entry>

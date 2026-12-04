@@ -67,6 +67,34 @@ PlasmoidItem {
         return setError || ancError
     }
 
+    // Last case reading, kept because the case only reports while a bud is in
+    // it. { level, time } or null.
+    readonly property var lastCase: {
+        const c = Plasmoid.configuration
+        if (!present || c.caseAddress !== budsAddress || c.caseLevel < 0) return null
+        const t = Number(c.caseTime)
+        return isFinite(t) && t > 0 ? { level: c.caseLevel, time: t } : null
+    }
+
+    // ticks while the popup is open so "x min ago" stays current
+    property double now: Date.now()
+    Timer {
+        interval: 30000
+        running: root.expanded
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.now = Date.now()
+    }
+
+    function ageText(time) {
+        const minutes = Math.floor(Math.max(now - time, 0) / 60000)
+        if (minutes < 1) return i18n("just now")
+        if (minutes < 60) return i18np("%1 min ago", "%1 min ago", minutes)
+        const hours = Math.floor(minutes / 60)
+        if (hours < 24) return i18np("%1 h ago", "%1 h ago", hours)
+        return i18np("%1 day ago", "%1 days ago", Math.floor(hours / 24))
+    }
+
     readonly property bool present: budsAddress !== ""
     readonly property bool ready: present && hasData
     readonly property int budsLevel: {
@@ -113,6 +141,7 @@ PlasmoidItem {
         if (b.left.level >= 0) parts.push(i18n("Left %1%", b.left.level))
         if (b.right.level >= 0) parts.push(i18n("Right %1%", b.right.level))
         if (b["case"].level >= 0) parts.push(i18n("Case %1%", b["case"].level))
+        else if (lastCase) parts.push(i18n("Case %1% (%2)", lastCase.level, ageText(lastCase.time)))
         if (anc) parts.push(ancLabel(anc))
         return parts.join(" · ")
     }
@@ -270,6 +299,11 @@ PlasmoidItem {
             return
         }
         batteries = b
+        if (b["case"].level >= 0) {
+            Plasmoid.configuration.caseAddress = budsAddress
+            Plasmoid.configuration.caseLevel = b["case"].level
+            Plasmoid.configuration.caseTime = String(Date.now())
+        }
         hasData = true
         link = "ok"
         errorText = ""
@@ -425,7 +459,10 @@ PlasmoidItem {
                     delegate: Rectangle {
                         id: card
                         required property var modelData
-                        readonly property var bat: root.batteries[modelData.key]
+                        readonly property var live: root.batteries[modelData.key]
+                        // the case falls back to its last reading, shown dimmed
+                        readonly property bool stale: live.level < 0 && modelData.key === "case" && root.lastCase !== null
+                        readonly property var bat: stale ? { level: root.lastCase.level, charging: false } : live
                         readonly property bool known: bat.level >= 0
 
                         Layout.fillWidth: true
@@ -436,8 +473,10 @@ PlasmoidItem {
 
                         HoverHandler { id: cardHover }
                         PlasmaComponents3.ToolTip {
-                            visible: cardHover.hovered && !card.known && card.modelData.key === "case"
-                            text: i18n("The case only reports while a bud is inside it.")
+                            visible: cardHover.hovered && card.modelData.key === "case" && card.live.level < 0
+                            text: card.stale
+                                ? i18n("Last reading, %1. The case only reports while a bud is inside it.", root.ageText(root.lastCase.time))
+                                : i18n("The case only reports while a bud is inside it.")
                         }
 
                         ColumnLayout {
@@ -451,7 +490,7 @@ PlasmoidItem {
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                                 source: root.batteryIcon(card.bat)
-                                opacity: card.known ? 1 : 0.4
+                                opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
                             }
                             Kirigami.Heading {
                                 Layout.alignment: Qt.AlignHCenter
@@ -459,12 +498,19 @@ PlasmoidItem {
                                 text: card.known ? i18n("%1%", card.bat.level) : "–"
                                 color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
                                     ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                                opacity: card.known ? 1 : 0.4
+                                opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
                             }
                             PlasmaComponents3.Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: card.modelData.label
                                 opacity: 0.7
+                            }
+                            PlasmaComponents3.Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: card.stale
+                                text: root.ageText(root.lastCase ? root.lastCase.time : 0)
+                                font: Kirigami.Theme.smallFont
+                                opacity: 0.6
                             }
                         }
                     }
