@@ -7,27 +7,55 @@ import org.kde.plasma.components as PlasmaComponents3
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
+import org.kde.bluezqt as BluezQt
 
 PlasmoidItem {
     id: root
 
-    // "disconnected", "connected", "error", "missing" (pbpctrl not installed)
-    property string link: "disconnected"
+    // ---- which buds -------------------------------------------------------
+
+    // Bluetooth classes of Pixel Buds Pro and Pro 2 (same check as pbpctrl)
+    readonly property var budsClasses: [0x240404, 0x244404]
+
+    readonly property string configuredAddress:
+        Plasmoid.configuration.deviceAddress.trim().toUpperCase()
+
+    // Follows BlueZ live: changes the moment the buds connect or disconnect.
+    readonly property var budsDevice: {
+        const list = BluezQt.Manager.connectedDevices
+        for (let i = 0; i < list.length; i++) {
+            const d = list[i]
+            if (configuredAddress
+                    ? d.address.toUpperCase() === configuredAddress
+                    : budsClasses.indexOf(d.deviceClass) >= 0)
+                return d
+        }
+        return null
+    }
+    readonly property string budsAddress: budsDevice ? budsDevice.address : ""
+    readonly property string deviceName: budsDevice ? budsDevice.name : ""
+
+    // ---- state ------------------------------------------------------------
+
+    // "none" (nothing read yet), "ok", "error", "missing" (no pbpctrl)
+    property string link: "none"
     property string errorText: ""
-    property string address: ""
-    property string deviceName: ""
+    property bool hasData: false
     property string anc: ""
-    property bool busy: false
-    property bool loaded: false
+    property int pendingSets: 0
 
     // level is -1 when unknown
-    property var batteries: ({
-        left: { level: -1, charging: false },
-        right: { level: -1, charging: false },
-        "case": { level: -1, charging: false }
-    })
+    function emptyBatteries() {
+        return {
+            left: { level: -1, charging: false },
+            right: { level: -1, charging: false },
+            "case": { level: -1, charging: false }
+        }
+    }
+    property var batteries: emptyBatteries()
 
-    readonly property bool connected: link === "connected"
+    readonly property bool present: budsAddress !== ""
+    readonly property bool ready: present && hasData
     readonly property int budsLevel: {
         const l = batteries.left.level, r = batteries.right.level
         if (l < 0) return r
@@ -52,19 +80,19 @@ PlasmoidItem {
         return value
     }
 
-    readonly property string helper: {
-        const url = Qt.resolvedUrl("../code/pbp.sh").toString()
-        return url.replace(/^file:\/\//, "")
-    }
+    readonly property string helper:
+        decodeURIComponent(Qt.resolvedUrl("../code/pbp.sh").toString().replace(/^file:\/\//, ""))
 
     Plasmoid.icon: "audio-headphones-symbolic"
-    Plasmoid.status: connected ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
+    // Shown whenever the buds are connected, including errors, so messages
+    // such as "pbpctrl is not installed" are not hidden away.
+    Plasmoid.status: present ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
 
-    toolTipMainText: connected ? deviceName : i18n("Pixel Buds")
+    toolTipMainText: present ? deviceName : i18n("Pixel Buds")
     toolTipSubText: {
+        if (!present) return i18n("Not connected")
         if (link === "missing") return i18n("pbpctrl is not installed")
-        if (link === "error") return errorText
-        if (!connected) return i18n("Not connected")
+        if (!hasData) return link === "error" ? errorText : ""
         const parts = []
         const b = batteries
         if (b.left.level >= 0) parts.push(i18n("Left %1%", b.left.level))
@@ -74,29 +102,52 @@ PlasmoidItem {
         return parts.join(" · ")
     }
 
+    function resetData() {
+        batteries = emptyBatteries()
+        anc = ""
+        hasData = false
+        link = "none"
+        errorText = ""
+    }
+
+    onBudsAddressChanged: {
+        resetData()
+        refresh()
+    }
+
     // ---- running the helper -------------------------------------------
 
     property int runCounter: 0
-    property var callbacks: ({})
     property var queue: []
+    property var current: null   // { source, callback }
+    readonly property bool busy: current !== null
 
     function shq(s) {
         return "'" + String(s).replace(/'/g, "'\\''") + "'"
     }
 
-    // The buds take one control connection at a time, so commands are queued.
+    // One command at a time: the buds take a single control connection.
     function run(args, callback) {
         queue.push({ args: args, callback: callback })
-        if (!busy) next()
+        if (!current) next()
     }
 
     function next() {
-        if (queue.length === 0) { busy = false; return }
-        busy = true
+        if (queue.length === 0) { current = null; return }
         const job = queue.shift()
-        const cmd = "sh " + [helper].concat(job.args).map(shq).join(" ") + " # " + (++runCounter)
-        callbacks[cmd] = job.callback
-        executable.connectSource(cmd)
+        const source = "sh " + [helper].concat(job.args).map(shq).join(" ") + " # " + (++runCounter)
+        current = { source: source, callback: job.callback }
+        watchdog.restart()
+        executable.connectSource(source)
+    }
+
+    function finish(output) {
+        const job = current
+        watchdog.stop()
+        executable.disconnectSource(job.source)
+        current = null
+        if (job.callback) job.callback(output)
+        next()
     }
 
     P5Support.DataSource {
@@ -104,89 +155,114 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: []
         onNewData: (source, data) => {
-            const cb = root.callbacks[source]
-            delete root.callbacks[source]
-            disconnectSource(source)
-            if (cb) cb(data["stdout"] || "")
-            root.next()
+            if (!root.current || source !== root.current.source) {
+                disconnectSource(source)   // late answer after the watchdog
+                return
+            }
+            let out = data["stdout"] || ""
+            if (!out.trim()) {
+                const err = (data["stderr"] || "").trim().split("\n").pop()
+                out = "error " + (err || i18n("no answer from the helper (exit code %1)", data["exit code"]))
+            }
+            root.finish(out)
         }
     }
+
+    // The helper limits each step itself; this only catches a stuck shell.
+    Timer {
+        id: watchdog
+        interval: 45000
+        onTriggered: if (root.current) root.finish("error " + i18n("command timed out"))
+    }
+
+    // ---- status and noise control ---------------------------------------
 
     property bool statusQueued: false
 
     function refresh() {
-        if (statusQueued) return
+        // budsAddress, not "present": bindings that depend on it may not have
+        // updated yet when this runs from onBudsAddressChanged
+        if (budsAddress === "" || statusQueued) return
         statusQueued = true
-        run(["status", Plasmoid.configuration.pbpctrlPath, Plasmoid.configuration.deviceAddress], parseStatus)
+        run(["status", Plasmoid.configuration.pbpctrlPath, budsAddress], parseStatus)
     }
 
     function parseStatus(out) {
         statusQueued = false
-        const b = {
-            left: { level: -1, charging: false },
-            right: { level: -1, charging: false },
-            "case": { level: -1, charging: false }
-        }
-        let newState = "connected", newAnc = ""
+        const b = emptyBatteries()
+        let sawBattery = false, err = "", newAnc = ""
         for (const raw of out.split("\n")) {
             const line = raw.trim()
             let m
             if (line === "disconnected") {
-                newState = "disconnected"
+                return   // BlueZ will report it too; budsDevice goes away
             } else if ((m = line.match(/^error (.*)$/))) {
-                newState = m[1] === "pbpctrl not found" ? "missing" : "error"
-                errorText = m[1]
-            } else if ((m = line.match(/^device (\S+) (.*)$/))) {
-                address = m[1]
-                deviceName = m[2]
-            } else if ((m = line.match(/^(case|left bud|right bud):\s+(\d+)% \((.*)\)$/))) {
+                err = m[1]
+            } else if ((m = line.match(/^(case|left bud|right bud):\s+(?:(\d+)% \((.*)\)|unknown)$/))) {
                 const key = m[1] === "case" ? "case" : m[1].split(" ")[0]
-                b[key] = { level: parseInt(m[2]), charging: m[3] === "charging" }
-            } else if ((m = line.match(/^anc: (\w+)/))) {
+                if (m[2] !== undefined)
+                    b[key] = { level: parseInt(m[2]), charging: m[3] === "charging" }
+                sawBattery = true
+            } else if ((m = line.match(/^anc: (\w+)$/))) {
                 newAnc = m[1]
             }
         }
+        if (!sawBattery) {
+            // keep the last good values; just say what went wrong
+            link = err === "pbpctrl not found" ? "missing" : "error"
+            errorText = err || i18n("unexpected answer from pbpctrl")
+            return
+        }
         batteries = b
-        link = newState
-        if (newAnc) anc = newAnc
-        loaded = true
+        hasData = true
+        link = "ok"
+        errorText = ""
+        // a status read before a mode change finished would undo the click
+        if (newAnc && pendingSets === 0) anc = newAnc
     }
 
     function setAnc(value) {
-        if (!connected || value === anc) return
+        if (!ready || value === anc) return
         anc = value
-        run(["set-anc", Plasmoid.configuration.pbpctrlPath, address, value], (out) => {
-            if (out.startsWith("error ")) errorText = out.slice(6).trim()
+        pendingSets++
+        run(["set-anc", Plasmoid.configuration.pbpctrlPath, budsAddress, value], (out) => {
+            pendingSets--
+            const m = out.match(/^error (.*)$/m)
+            if (m && m[1] !== "") {
+                link = "error"
+                errorText = i18n("Could not change noise control: %1", m[1])
+            }
+            refresh()
         })
-        refresh()
     }
 
     function cycleAnc() {
-        if (!connected) return
+        if (!ready || !anc) return
         const values = ancModes.map(m => m.value)
-        const i = values.indexOf(anc)
-        setAnc(values[(i + 1) % values.length])
+        setAnc(values[(values.indexOf(anc) + 1) % values.length])
     }
 
-    // While disconnected only bluetoothctl runs, so checking often is cheap.
     Timer {
-        interval: (root.connected ? Plasmoid.configuration.refreshSeconds : 10) * 1000
-        running: true
+        interval: Plasmoid.configuration.refreshSeconds * 1000
+        running: root.present
         repeat: true
-        triggeredOnStart: true
         onTriggered: root.refresh()
+    }
+
+    Connections {
+        target: Plasmoid.configuration
+        function onPbpctrlPathChanged() { root.refresh() }
     }
 
     onExpandedChanged: if (root.expanded) root.refresh()
 
     // ---- panel icon -----------------------------------------------------
 
-    readonly property bool budsLow: connected && budsLevel >= 0 && budsLevel <= Plasmoid.configuration.lowLevel
+    readonly property bool budsLow: ready && budsLevel >= 0 && budsLevel <= Plasmoid.configuration.lowLevel
 
     compactRepresentation: MouseArea {
         id: compact
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-        hoverEnabled: true
         onClicked: (mouse) => {
             if (mouse.button === Qt.MiddleButton) root.cycleAnc()
             else root.expanded = !root.expanded
@@ -196,8 +272,7 @@ PlasmoidItem {
             id: trayIcon
             anchors.fill: parent
             source: Plasmoid.icon
-            active: compact.containsMouse
-            opacity: root.connected ? 1 : 0.5
+            opacity: root.present ? 1 : 0.5
         }
 
         // Small dot in the corner, only when a bud is low.
@@ -230,13 +305,17 @@ PlasmoidItem {
         PlasmaExtras.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 2
-            visible: !root.connected
-            iconName: root.link === "disconnected" ? "network-bluetooth-inactive" : "dialog-warning"
+            visible: !root.ready
+            iconName: {
+                if (!root.present) return "network-bluetooth-inactive-symbolic"
+                if (root.link === "missing" || root.link === "error") return "dialog-warning-symbolic"
+                return "audio-headphones-symbolic"
+            }
             text: {
-                if (!root.loaded) return i18n("Checking…")
+                if (!root.present) return i18n("Pixel Buds not connected")
                 if (root.link === "missing") return i18n("pbpctrl is not installed")
                 if (root.link === "error") return i18n("Could not read the buds")
-                return i18n("Pixel Buds not connected")
+                return i18n("Reading the buds…")
             }
             explanation: {
                 if (root.link === "missing")
@@ -250,7 +329,7 @@ PlasmoidItem {
             anchors.fill: parent
             anchors.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
-            visible: root.connected
+            visible: root.ready
 
             // Battery: three cards side by side
             RowLayout {
@@ -272,7 +351,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         implicitHeight: cardColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
-                        radius: Kirigami.Units.cornerRadius
+                        radius: Kirigami.Units.smallSpacing
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
 
                         HoverHandler { id: cardHover }
@@ -337,6 +416,24 @@ PlasmoidItem {
                         checked: root.anc === modelData.value
                         onClicked: root.setAnc(modelData.value)
                     }
+                }
+            }
+
+            // Errors after the first good read keep the last values on screen.
+            RowLayout {
+                Layout.fillWidth: true
+                visible: root.link === "error" || root.link === "missing"
+                spacing: Kirigami.Units.smallSpacing
+                Kirigami.Icon {
+                    source: "dialog-warning-symbolic"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                }
+                PlasmaComponents3.Label {
+                    Layout.fillWidth: true
+                    text: root.link === "missing" ? i18n("pbpctrl is not installed") : root.errorText
+                    wrapMode: Text.WordWrap
+                    font: Kirigami.Theme.smallFont
                 }
             }
         }

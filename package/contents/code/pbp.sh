@@ -1,17 +1,11 @@
 #!/bin/sh
-# Helper for the Pixel Buds widget. Wraps pbpctrl and only talks to the buds
-# when BlueZ says they are connected, so polling never wakes or pairs them.
+# Helper for the Pixel Buds widget: runs pbpctrl for one device.
 #
-#   pbp.sh status [pbpctrl] [address]
+#   pbp.sh status  <pbpctrl> <address>
 #   pbp.sh set-anc <pbpctrl> <address> <off|active|aware|adaptive>
 #
-# Output of "status" is line based:
-#   device <address> <name...>
-#   case: 80% (not charging)        <- straight from "pbpctrl show battery"
-#   left bud: ...
-#   right bud: ...
-#   anc: active
-# or "disconnected", or "error <message>".
+# "status" prints the lines of "pbpctrl show battery" followed by "anc: <mode>".
+# Anything else is "disconnected" or "error <message>".
 
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 export PATH
@@ -24,35 +18,49 @@ if ! command -v "$pbp" >/dev/null 2>&1; then
     echo "error pbpctrl not found"
     exit 0
 fi
+if [ -z "$addr" ]; then
+    echo "error no device address"
+    exit 0
+fi
 
-connected_buds() {
-    # "Device AA:BB:CC:DD:EE:FF Name" for every connected device
-    bluetoothctl devices Connected 2>/dev/null | while read -r _ a name; do
-        if [ -n "$addr" ]; then
-            [ "$a" = "$addr" ] && { echo "$a $name"; return; }
+# The buds take one control connection at a time; this lock also covers
+# several copies of the widget (tray plus panel).
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/pixelbuds-widget.lock"
+if ! flock -w 20 9; then
+    echo "error another command is still running"
+    exit 0
+fi
+
+# pbpctrl connects the profile itself, so never call it unless BlueZ already
+# has the buds connected. Otherwise it would wake buds sitting in the case.
+if ! timeout 3 bluetoothctl info "$addr" 2>/dev/null | grep -q "Connected: yes"; then
+    echo "disconnected"
+    exit 0
+fi
+
+# Run pbpctrl with a time limit; on failure print "error <last line>".
+run() {
+    out=$(timeout 10 "$pbp" -d "$addr" "$@" 2>&1)
+    rc=$?
+    if [ $rc -ne 0 ]; then
+        if [ $rc -eq 124 ]; then
+            echo "error pbpctrl timed out"
         else
-            case "$name" in
-                *"Pixel Buds"*) echo "$a $name"; return ;;
-            esac
+            msg=$(printf '%s\n' "$out" | tail -n 1)
+            echo "error ${msg:-pbpctrl failed ($rc)}"
         fi
-    done
+        return 1
+    fi
+    printf '%s\n' "$out"
 }
 
 case "$cmd" in
 status)
-    dev=$(connected_buds)
-    if [ -z "$dev" ]; then
-        echo "disconnected"
-        exit 0
-    fi
-    a=${dev%% *}
-    echo "device $dev"
-    out=$("$pbp" -d "$a" show battery 2>&1) || { echo "error $(echo "$out" | tail -n1)"; exit 0; }
-    echo "$out"
-    anc=$("$pbp" -d "$a" get anc 2>&1) && echo "anc: $anc"
+    run show battery || exit 0
+    anc=$(run get anc) && echo "anc: $anc"
     ;;
 set-anc)
-    out=$("$pbp" -d "$addr" set anc "$4" 2>&1) || echo "error $(echo "$out" | tail -n1)"
+    run set anc "$4"
     ;;
 *)
     echo "error unknown command"

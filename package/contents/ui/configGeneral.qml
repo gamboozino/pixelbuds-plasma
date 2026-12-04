@@ -20,7 +20,10 @@ KCM.SimpleKCM {
         QQC2.TextField {
             id: addressField
             Kirigami.FormData.label: i18n("Device address:")
-            placeholderText: i18n("Automatic (first connected Pixel Buds)")
+            placeholderText: i18n("Automatic (connected Pixel Buds Pro or Pro 2)")
+            validator: RegularExpressionValidator {
+                regularExpression: /^\s*(([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})?\s*$/
+            }
         }
         QQC2.SpinBox {
             id: refreshSpin
