@@ -44,3 +44,5 @@ The widget follows Bluetooth connections through BlueZ and only runs pbpctrl whi
 ## License
 
 GPL-3.0-or-later. pbpctrl is a separate project under MIT/Apache-2.0.
+
+The noise control icons in `package/contents/icons` come from Google's [Material Symbols](https://github.com/google/material-design-icons) and are under the Apache License 2.0 (copy in the same folder).

@@ -64,12 +64,12 @@ PlasmoidItem {
 
     readonly property var ancModes: {
         const modes = [
-            { value: "off", label: i18n("Off"), icon: "audio-volume-high" },
-            { value: "aware", label: i18n("Transparency"), icon: "view-visible" },
-            { value: "active", label: i18n("Noise cancelling"), icon: "audio-volume-muted" }
+            { value: "off", label: i18n("Off"), icon: "noise-off" },
+            { value: "aware", label: i18n("Transparency"), icon: "noise-aware" },
+            { value: "active", label: i18n("Noise cancelling"), icon: "noise-on" }
         ]
         if (Plasmoid.configuration.includeAdaptive)
-            modes.push({ value: "adaptive", label: i18n("Adaptive"), icon: "auto-transition" })
+            modes.push({ value: "adaptive", label: i18n("Adaptive"), icon: "noise-adaptive" })
         return modes
     }
 
@@ -401,6 +401,7 @@ PlasmoidItem {
                 Repeater {
                     model: root.ancModes
                     delegate: PlasmaComponents3.ToolButton {
+                        id: ancTile
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -410,6 +411,19 @@ PlasmoidItem {
                         // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
                         onClicked: root.setAnc(modelData.value)
+
+                        // each mode is its own tile; the current one uses the accent colour
+                        background: Rectangle {
+                            readonly property color base: ancTile.checked
+                                ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                            radius: Kirigami.Units.smallSpacing
+                            color: Qt.rgba(base.r, base.g, base.b,
+                                           ancTile.checked ? 0.25
+                                           : ancTile.down ? 0.16
+                                           : ancTile.hovered ? 0.11 : 0.06)
+                            border.width: ancTile.checked || ancTile.visualFocus ? 1 : 0
+                            border.color: Kirigami.Theme.highlightColor
+                        }
 
                         // icon and label kept together in the middle of the button
                         contentItem: Item {
@@ -421,7 +435,9 @@ PlasmoidItem {
                                     Layout.alignment: Qt.AlignHCenter
                                     Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                                     Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                                    source: modelData.icon
+                                    source: Qt.resolvedUrl("../icons/" + modelData.icon + ".svg")
+                                    isMask: true
+                                    color: Kirigami.Theme.textColor
                                 }
                                 PlasmaComponents3.Label {
                                     Layout.fillWidth: true
