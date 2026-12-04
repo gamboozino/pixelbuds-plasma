@@ -62,14 +62,15 @@ PlasmoidItem {
         return Math.min(l, r)
     }
 
+    // same order as the Pixel Buds settings on the phone
     readonly property var ancModes: {
         const modes = [
-            { value: "off", label: i18n("Off"), icon: "noise-off" },
-            { value: "aware", label: i18n("Transparency"), icon: "noise-aware" },
-            { value: "active", label: i18n("Noise cancelling"), icon: "noise-on" }
+            { value: "active", label: i18n("Noise cancelling"), icon: "noise-on" },
+            { value: "off", label: i18n("Off"), icon: "noise-off" }
         ]
         if (Plasmoid.configuration.includeAdaptive)
             modes.push({ value: "adaptive", label: i18n("Adaptive"), icon: "noise-adaptive" })
+        modes.push({ value: "aware", label: i18n("Transparency"), icon: "noise-aware" })
         return modes
     }
 
