@@ -18,9 +18,13 @@ PlasmoidItem {
 
     readonly property string configuredAddress:
         Plasmoid.configuration.deviceAddress.trim().toUpperCase()
+    readonly property bool addressValid:
+        configuredAddress === "" || /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(configuredAddress)
+    readonly property string pbpctrlCmd: Plasmoid.configuration.pbpctrlPath.trim() || "pbpctrl"
 
     // Follows BlueZ live: changes the moment the buds connect or disconnect.
     readonly property var budsDevice: {
+        if (!addressValid) return null
         const list = BluezQt.Manager.connectedDevices
         for (let i = 0; i < list.length; i++) {
             const d = list[i]
@@ -42,6 +46,10 @@ PlasmoidItem {
     property bool hasData: false
     property string anc: ""
     property int pendingSets: 0
+    // problems that don't stop the battery read: a failed mode change, or a
+    // mode that could not be read; shown under the noise control tiles
+    property string setError: ""
+    property string ancError: ""
 
     // level is -1 when unknown
     function emptyBatteries() {
@@ -53,6 +61,12 @@ PlasmoidItem {
     }
     property var batteries: emptyBatteries()
 
+    readonly property string warningText: {
+        if (link === "missing") return i18n("pbpctrl is not installed")
+        if (link === "error") return errorText
+        return setError || ancError
+    }
+
     readonly property bool present: budsAddress !== ""
     readonly property bool ready: present && hasData
     readonly property int budsLevel: {
@@ -62,22 +76,20 @@ PlasmoidItem {
         return Math.min(l, r)
     }
 
+    readonly property var modeInfo: ({
+        active: { label: i18n("Noise cancelling"), icon: "noise-on" },
+        off: { label: i18n("Off"), icon: "noise-off" },
+        adaptive: { label: i18n("Adaptive"), icon: "noise-adaptive" },
+        aware: { label: i18n("Transparency"), icon: "noise-aware" }
+    })
+
     // same order as the Pixel Buds settings on the phone
-    readonly property var ancModes: {
-        const modes = [
-            { value: "active", label: i18n("Noise cancelling"), icon: "noise-on" },
-            { value: "off", label: i18n("Off"), icon: "noise-off" }
-        ]
-        if (Plasmoid.configuration.includeAdaptive)
-            modes.push({ value: "adaptive", label: i18n("Adaptive"), icon: "noise-adaptive" })
-        modes.push({ value: "aware", label: i18n("Transparency"), icon: "noise-aware" })
-        return modes
-    }
+    readonly property var ancModes: ["active", "off", "adaptive", "aware"]
+        .filter(v => v !== "adaptive" || Plasmoid.configuration.includeAdaptive)
+        .map(v => ({ value: v, label: modeInfo[v].label, icon: modeInfo[v].icon }))
 
     function ancLabel(value) {
-        for (const m of ancModes)
-            if (m.value === value) return m.label
-        return value
+        return modeInfo[value] ? modeInfo[value].label : value
     }
 
     readonly property string helper:
@@ -113,6 +125,8 @@ PlasmoidItem {
         hasData = false
         link = "none"
         errorText = ""
+        setError = ""
+        ancError = ""
     }
 
     onBudsAddressChanged: {
@@ -178,13 +192,13 @@ PlasmoidItem {
         executable.disconnectSource(job.source)
         current = null
         if (job.callback) job.callback(output)
-        next()
+        // the callback may already have started the next job through run()
+        if (!current) next()
     }
 
     P5Support.DataSource {
         id: executable
         engine: "executable"
-        connectedSources: []
         onNewData: (source, data) => {
             if (!root.current || source !== root.current.source) {
                 disconnectSource(source)   // late answer after the watchdog
@@ -215,30 +229,37 @@ PlasmoidItem {
         // updated yet when this runs from onBudsAddressChanged
         if (budsAddress === "" || statusQueued) return
         statusQueued = true
-        run(["status", Plasmoid.configuration.pbpctrlPath, budsAddress], parseStatus)
+        run(["status", pbpctrlCmd, budsAddress], parseStatus)
     }
 
     function parseStatus(out) {
         statusQueued = false
         const b = emptyBatteries()
-        let sawBattery = false, err = "", newAnc = ""
+        let sawBattery = false, err = "", newAnc = "", newAncError = ""
         for (const raw of out.split("\n")) {
             const line = raw.trim()
             let m
             if (line === "disconnected") {
                 // BlueZ may still be finishing the connection; if the buds
                 // really left, budsDevice goes away and the retry does nothing
-                retrySoon()
+                if (!retrySoon() && !hasData) {
+                    link = "error"
+                    errorText = i18n("Bluetooth reports the buds as not connected")
+                }
                 return
             } else if ((m = line.match(/^error (.*)$/))) {
                 err = m[1]
             } else if ((m = line.match(/^(case|left bud|right bud):\s+(?:(\d+)% \((.*)\)|unknown)$/))) {
                 const key = m[1] === "case" ? "case" : m[1].split(" ")[0]
                 if (m[2] !== undefined)
-                    b[key] = { level: parseInt(m[2]), charging: m[3] === "charging" }
+                    b[key] = { level: Math.min(parseInt(m[2]), 100), charging: m[3] === "charging" }
                 sawBattery = true
-            } else if ((m = line.match(/^anc: (\w+)$/))) {
+            } else if ((m = line.match(/^anc: (off|active|aware|adaptive)$/))) {
                 newAnc = m[1]
+            } else if ((m = line.match(/^anc: (.*)$/))) {
+                newAncError = i18n("unknown mode \"%1\"", m[1])
+            } else if ((m = line.match(/^anc-error (.*)$/))) {
+                newAncError = m[1]
             }
         }
         if (!sawBattery) {
@@ -253,32 +274,48 @@ PlasmoidItem {
         link = "ok"
         errorText = ""
         // a status read before a mode change finished would undo the click
-        if (newAnc && pendingSets === 0) anc = newAnc
+        if (pendingSets === 0) {
+            if (newAnc) anc = newAnc
+            ancError = newAnc ? "" : i18n("Could not read noise control: %1",
+                                         newAncError || i18n("no answer"))
+        }
     }
 
     function setAnc(value) {
         if (!ready || value === anc) return
+        const previous = anc
         anc = value
         pendingSets++
-        run(["set-anc", Plasmoid.configuration.pbpctrlPath, budsAddress, value], (out) => {
+        run(["set-anc", pbpctrlCmd, budsAddress, value], (out) => {
             pendingSets--
-            const m = out.match(/^error (.*)$/m)
-            if (m && m[1] !== "") {
-                link = "error"
-                errorText = i18n("Could not change noise control: %1", m[1])
+            if (/^ok$/m.test(out)) {
+                setError = ""
+            } else {
+                const m = out.match(/^error (.*)$/m)
+                setError = i18n("Could not change noise control: %1",
+                                m ? m[1] : i18n("the buds are not connected"))
+                setErrorClear.restart()
+                if (anc === value) anc = previous   // the read below confirms
             }
             refresh()
         })
     }
 
+    Timer {
+        id: setErrorClear
+        interval: 20000
+        onTriggered: root.setError = ""
+    }
+
     function cycleAnc() {
         if (!ready || !anc) return
         const values = ancModes.map(m => m.value)
+        // a mode missing from the list (Adaptive turned off) starts over
         setAnc(values[(values.indexOf(anc) + 1) % values.length])
     }
 
     Timer {
-        interval: Plasmoid.configuration.refreshSeconds * 1000
+        interval: Math.min(Math.max(Plasmoid.configuration.refreshSeconds, 15), 3600) * 1000
         running: root.present
         repeat: true
         onTriggered: root.refresh()
@@ -307,7 +344,7 @@ PlasmoidItem {
         // settings; plain headphones until the mode is known.
         Kirigami.Icon {
             id: trayIcon
-            readonly property var mode: root.present && root.anc ? root.ancModes.find(m => m.value === root.anc) : undefined
+            readonly property var mode: root.present ? root.modeInfo[root.anc] : undefined
             anchors.fill: parent
             source: mode ? Qt.resolvedUrl("../icons/" + mode.icon + ".svg") : Plasmoid.icon
             isMask: mode !== undefined
@@ -358,6 +395,9 @@ PlasmoidItem {
                 return i18n("Reading the buds…")
             }
             explanation: {
+                if (!root.present)
+                    return root.addressValid ? ""
+                        : i18n("The device address in the widget settings is not valid.")
                 if (root.link === "missing")
                     return i18n("Install it with cargo install pbpctrl --git https://github.com/qzed/pbpctrl/ or set its path in the widget settings.")
                 if (root.link === "error") return root.errorText
@@ -495,7 +535,7 @@ PlasmoidItem {
             // Errors after the first good read keep the last values on screen.
             RowLayout {
                 Layout.fillWidth: true
-                visible: root.link === "error" || root.link === "missing"
+                visible: root.warningText !== ""
                 spacing: Kirigami.Units.smallSpacing
                 Kirigami.Icon {
                     source: "dialog-warning-symbolic"
@@ -504,7 +544,7 @@ PlasmoidItem {
                 }
                 PlasmaComponents3.Label {
                     Layout.fillWidth: true
-                    text: root.link === "missing" ? i18n("pbpctrl is not installed") : root.errorText
+                    text: root.warningText
                     wrapMode: Text.WordWrap
                     font: Kirigami.Theme.smallFont
                 }

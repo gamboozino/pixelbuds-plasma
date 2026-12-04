@@ -4,15 +4,24 @@
 #   pbp.sh status  <pbpctrl> <address>
 #   pbp.sh set-anc <pbpctrl> <address> <off|active|aware|adaptive>
 #
-# "status" prints the lines of "pbpctrl show battery" followed by "anc: <mode>".
-# Anything else is "disconnected" or "error <message>".
+# "status" prints the lines of "pbpctrl show battery", then "anc: <mode>" or
+# "anc-error <message>". "set-anc" prints "ok". Anything else is
+# "disconnected" or "error <message>".
 
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 export PATH
+# pbpctrl logs warnings (e.g. a busy connection it retries) to stderr; keep
+# them, and their colour codes, out of the way
+NO_COLOR=1
+export NO_COLOR
 
 cmd=$1
 pbp=${2:-pbpctrl}
 addr=$3
+
+case "$pbp" in
+    "~/"*) pbp="$HOME/${pbp#\~/}" ;;
+esac
 
 if ! command -v "$pbp" >/dev/null 2>&1; then
     echo "error pbpctrl not found"
@@ -25,7 +34,8 @@ fi
 
 # The buds take one control connection at a time; this lock also covers
 # several copies of the widget (tray plus panel).
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/pixelbuds-widget.lock"
+runtime=${XDG_RUNTIME_DIR:-/tmp}
+exec 9>"$runtime/pixelbuds-widget.lock"
 if ! flock -w 20 9; then
     echo "error another command is still running"
     exit 0
@@ -33,36 +43,48 @@ fi
 
 # pbpctrl connects the profile itself, so never call it unless BlueZ already
 # has the buds connected. Otherwise it would wake buds sitting in the case.
-if ! timeout 3 bluetoothctl info "$addr" 2>/dev/null | grep -q "Connected: yes"; then
+if ! timeout -k 1 3 bluetoothctl info "$addr" 2>/dev/null | grep -q "^[[:space:]]*Connected: yes$"; then
     echo "disconnected"
     exit 0
 fi
 
-# Run pbpctrl with a time limit; on failure print "error <last line>".
+errfile=$(mktemp "$runtime/pixelbuds-widget.XXXXXX") || errfile=/dev/null
+trap 'rm -f "$errfile"' EXIT
+
+# Run pbpctrl with a time limit. Prints its stdout on success; on failure
+# prints "error <message>" (the last line of its stderr) and returns 1.
 run() {
-    out=$(timeout 10 "$pbp" -d "$addr" "$@" 2>&1)
+    out=$(timeout -k 2 10 "$pbp" -d "$addr" "$@" 2>"$errfile")
     rc=$?
-    if [ $rc -ne 0 ]; then
-        if [ $rc -eq 124 ]; then
-            echo "error pbpctrl timed out"
-        else
-            msg=$(printf '%s\n' "$out" | tail -n 1)
-            echo "error ${msg:-pbpctrl failed ($rc)}"
-        fi
-        return 1
+    if [ $rc -eq 0 ]; then
+        printf '%s\n' "$out"
+        return 0
     fi
-    printf '%s\n' "$out"
+    if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+        echo "error pbpctrl timed out"
+    else
+        msg=$(grep -v '^[[:space:]]*$' "$errfile" 2>/dev/null | tail -n 1)
+        [ -n "$msg" ] || msg=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 1)
+        echo "error ${msg:-pbpctrl failed ($rc)}"
+    fi
+    return 1
 }
 
 case "$cmd" in
 status)
     run show battery || exit 0
-    anc=$(run get anc) && echo "anc: $anc"
+    if anc=$(run get anc); then
+        echo "anc: $anc"
+    else
+        echo "anc-${anc}"    # "anc-error <message>"
+    fi
     ;;
 set-anc)
-    # pbpctrl prints nothing on success; say so, since empty output means
-    # the helper itself failed
-    run set anc "$4" >/dev/null && echo "ok"
+    if out=$(run set anc "$4"); then
+        echo "ok"
+    else
+        printf '%s\n' "$out"
+    fi
     ;;
 *)
     echo "error unknown command"

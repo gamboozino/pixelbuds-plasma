@@ -12,6 +12,8 @@
     </entry>
     <entry name="refreshSeconds" type="Int">
       <default>60</default>
+      <min>15</min>
+      <max>3600</max>
     </entry>
     <entry name="lowBatteryDot" type="Bool">
       <default>true</default>

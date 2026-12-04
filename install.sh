@@ -31,5 +31,5 @@ panels().forEach(p => p.widgets('org.kde.plasma.systemtray').forEach(w => {
 print(n ? 'Enabled in ' + n + ' system tray(s).' : 'No system tray found; add the widget to a panel instead.');
 "
 else
-    echo "Plasma isn't running; enable \"Pixel Buds\" under System Tray Settings > Entries."
+    echo "Plasma isn't running; enable \"Audio: Pixel Buds\" under System Tray Settings > Entries."
 fi
