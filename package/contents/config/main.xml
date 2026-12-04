@@ -21,9 +21,6 @@
     <entry name="lowLevel" type="Int">
       <default>20</default>
     </entry>
-    <entry name="eqExpanded" type="Bool">
-      <default>false</default>
-    </entry>
     <entry name="includeAdaptive" type="Bool">
       <default>true</default>
     </entry>

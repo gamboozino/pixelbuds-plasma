@@ -1,6 +1,6 @@
 # Pixel Buds for Plasma
 
-A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for each bud and the case, switches noise control between Noise cancelling, Off, Adaptive and Transparency, turns in-ear detection, conversation detection and multipoint on or off, and has a 5-band equalizer.
+A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for each bud and the case, switches noise control between Noise cancelling, Off, Adaptive and Transparency, and turns in-ear detection, conversation detection and multipoint on or off.
 
 It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
 
@@ -41,7 +41,6 @@ rm -r ~/.local/state/pixelbuds-widget
 - Left click opens the popup with battery levels and noise control.
 - Middle click switches to the next noise control mode.
 - Switches in the popup turn in-ear detection, conversation detection and multipoint on or off. A switch is hidden if the buds don't report that setting.
-- The Equalizer section (collapsed by default) has five sliders from -6 to +6 dB; a change is sent when you let go of the slider.
 - The tray icon shows the current noise control mode (plain headphones until it is known).
 - A small red dot appears on the icon when a bud drops to the low level (20% by default).
 - The tray entry hides itself while the buds aren't connected, and comes back as soon as they connect.
