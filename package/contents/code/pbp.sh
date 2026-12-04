@@ -23,6 +23,38 @@ case "$pbp" in
     "~/"*) pbp="$HOME/${pbp#\~/}" ;;
 esac
 
+# Small per-device state (last mode, last case reading) kept outside the
+# applet config so it survives updates of the widget.
+#   pbp.sh state-get <pbpctrl> <address>               -> "mode X", "case LEVEL MS"
+#   pbp.sh state-set <pbpctrl> <address> mode <mode>
+#   pbp.sh state-set <pbpctrl> <address> case <level> <ms>
+case "$cmd" in
+state-get|state-set)
+    case "$addr" in
+        ""|*[!0-9A-Fa-f:]*) exit 0 ;;
+    esac
+    dir="${XDG_STATE_HOME:-$HOME/.local/state}/pixelbuds-widget"
+    file="$dir/$(printf '%s' "$addr" | tr 'a-f:' 'A-F_')"
+    if [ "$cmd" = state-get ]; then
+        cat "$file.mode" "$file.case" 2>/dev/null
+        exit 0
+    fi
+    mkdir -p "$dir" || exit 0
+    case "$4" in
+    mode)
+        case "$5" in
+            off|active|aware|adaptive) printf 'mode %s\n' "$5" > "$file.mode" ;;
+        esac ;;
+    case)
+        case "$5$6" in
+            ""|*[!0-9]*) ;;
+            *) printf 'case %s %s\n' "$5" "$6" > "$file.case" ;;
+        esac ;;
+    esac
+    exit 0
+    ;;
+esac
+
 if ! command -v "$pbp" >/dev/null 2>&1; then
     echo "error pbpctrl not found"
     exit 0

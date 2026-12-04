@@ -69,12 +69,10 @@ PlasmoidItem {
 
     // Last case reading, kept because the case only reports while a bud is in
     // it. { level, time } or null.
-    readonly property var lastCase: {
-        const c = Plasmoid.configuration
-        if (!present || c.caseAddress !== budsAddress || c.caseLevel < 0) return null
-        const t = Number(c.caseTime)
-        return isFinite(t) && t > 0 ? { level: c.caseLevel, time: t } : null
-    }
+    // Kept in a state file by the helper (not the applet config), so it
+    // survives the widget being updated or re-added to the tray.
+    property var lastCase: null
+    property string savedMode: ""
 
     // ticks while the popup is open so "x min ago" stays current
     property double now: Date.now()
@@ -151,9 +149,9 @@ PlasmoidItem {
 
     function resetData() {
         batteries = emptyBatteries()
-        // the buds keep their mode in the case, so start from the last one seen
-        anc = budsAddress !== "" && budsAddress === Plasmoid.configuration.lastAddress
-            ? Plasmoid.configuration.lastMode : ""
+        anc = ""
+        savedMode = ""
+        lastCase = null
         hasData = false
         link = "none"
         errorText = ""
@@ -164,13 +162,35 @@ PlasmoidItem {
     onBudsAddressChanged: {
         quickRetries = 0
         resetData()
+        loadState()
         refresh()
     }
 
+    // the buds keep their mode in the case, so start from the last one seen
+    function loadState() {
+        if (budsAddress === "") return
+        const address = budsAddress
+        run(["state-get", pbpctrlCmd, address], (out) => {
+            if (address !== budsAddress) return
+            let m
+            if ((m = out.match(/^mode (off|active|aware|adaptive)$/m))) {
+                savedMode = m[1]
+                if (anc === "") anc = m[1]
+            }
+            if (!lastCase && (m = out.match(/^case (\d+) (\d+)$/m)))
+                lastCase = { level: Math.min(parseInt(m[1]), 100), time: Number(m[2]) }
+        })
+    }
+
+    function saveState(key, values) {
+        if (budsAddress !== "")
+            run(["state-set", pbpctrlCmd, budsAddress, key].concat(values), null)
+    }
+
     onAncChanged: {
-        if (budsAddress !== "" && anc !== "") {
-            Plasmoid.configuration.lastAddress = budsAddress
-            Plasmoid.configuration.lastMode = anc
+        if (anc !== "" && anc !== savedMode) {
+            savedMode = anc
+            saveState("mode", [anc])
         }
     }
 
@@ -303,9 +323,8 @@ PlasmoidItem {
         }
         batteries = b
         if (b["case"].level >= 0) {
-            Plasmoid.configuration.caseAddress = budsAddress
-            Plasmoid.configuration.caseLevel = b["case"].level
-            Plasmoid.configuration.caseTime = String(Date.now())
+            lastCase = { level: b["case"].level, time: Date.now() }
+            saveState("case", [String(lastCase.level), String(lastCase.time)])
         }
         hasData = true
         link = "ok"
@@ -469,7 +488,6 @@ PlasmoidItem {
                         readonly property bool known: bat.level >= 0
 
                         Layout.fillWidth: true
-                        Layout.fillHeight: true   // all three cards share one height
                         Layout.preferredWidth: 1
                         implicitHeight: cardColumn.implicitHeight + Kirigami.Units.smallSpacing
                         radius: Kirigami.Units.smallSpacing
