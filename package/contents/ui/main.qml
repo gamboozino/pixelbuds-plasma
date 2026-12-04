@@ -539,7 +539,7 @@ PlasmoidItem {
 
                             Kirigami.Icon {
                                 Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.medium * root.uiScale)
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                                 Layout.preferredHeight: Layout.preferredWidth
                                 source: root.batteryIcon(card.bat)
                                 opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
@@ -608,7 +608,7 @@ PlasmoidItem {
                                 spacing: Kirigami.Units.smallSpacing
                                 Kirigami.Icon {
                                     Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.large * root.uiScale)
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.large
                                     Layout.preferredHeight: Layout.preferredWidth
                                     source: Qt.resolvedUrl("../icons/" + modelData.icon + ".svg")
                                     isMask: true
