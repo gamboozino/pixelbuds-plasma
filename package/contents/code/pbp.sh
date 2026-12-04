@@ -60,7 +60,9 @@ status)
     anc=$(run get anc) && echo "anc: $anc"
     ;;
 set-anc)
-    run set anc "$4"
+    # pbpctrl prints nothing on success; say so, since empty output means
+    # the helper itself failed
+    run set anc "$4" >/dev/null && echo "ok"
     ;;
 *)
     echo "error unknown command"

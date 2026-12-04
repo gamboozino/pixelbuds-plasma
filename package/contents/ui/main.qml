@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents3
@@ -407,14 +406,31 @@ PlasmoidItem {
                         Layout.fillHeight: true
                         Layout.preferredWidth: 1
                         Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
-                        display: QQC2.AbstractButton.TextUnderIcon
-                        icon.name: modelData.icon
-                        icon.width: Kirigami.Units.iconSizes.smallMedium
-                        icon.height: Kirigami.Units.iconSizes.smallMedium
                         text: modelData.label
                         // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
                         onClicked: root.setAnc(modelData.value)
+
+                        // icon and label kept together in the middle of the button
+                        contentItem: Item {
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                width: parent.width
+                                spacing: Kirigami.Units.smallSpacing
+                                Kirigami.Icon {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                                    source: modelData.icon
+                                }
+                                PlasmaComponents3.Label {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: modelData.label
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
                     }
                 }
             }
