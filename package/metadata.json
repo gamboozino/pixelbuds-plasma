@@ -10,7 +10,7 @@
         "Icon": "audio-headphones",
         "Id": "io.github.gamboozino.pixelbuds",
         "License": "GPL-3.0-or-later",
-        "Name": "Pixel Buds",
+        "Name": "Audio: Pixel Buds",
         "Version": "0.1.0",
         "Website": "https://github.com/gamboozino/pixelbuds-plasma"
     },

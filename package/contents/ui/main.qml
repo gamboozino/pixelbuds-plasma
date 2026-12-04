@@ -83,6 +83,9 @@ PlasmoidItem {
     readonly property string helper:
         decodeURIComponent(Qt.resolvedUrl("../code/pbp.sh").toString().replace(/^file:\/\//, ""))
 
+    // metadata.json names the widget "Audio: Pixel Buds" so the tray sorts it
+    // between Audio Volume and Bluetooth; the popup keeps the short name
+    Plasmoid.title: i18n("Pixel Buds")
     Plasmoid.icon: "audio-headphones-symbolic"
     // Shown whenever the buds are connected, including errors, so messages
     // such as "pbpctrl is not installed" are not hidden away.
