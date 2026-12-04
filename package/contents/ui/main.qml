@@ -563,7 +563,7 @@ PlasmoidItem {
 
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + root.gap * 2
+                        implicitHeight: cardColumn.implicitHeight + root.gap
                         radius: Kirigami.Units.smallSpacing
                         color: root.tileColor(Kirigami.Theme.textColor, 0.06)
 
@@ -622,7 +622,7 @@ PlasmoidItem {
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 2
+                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 3.5
                         text: modelData.label
                         // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
