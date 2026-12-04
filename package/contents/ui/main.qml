@@ -64,7 +64,7 @@ PlasmoidItem {
     readonly property string warningText: {
         if (link === "missing") return i18n("pbpctrl is not installed")
         if (link === "error") return errorText
-        return setError || ancError
+        return setError || settingError || ancError
     }
 
     // Last case reading, kept because the case only reports while a bud is in
@@ -157,16 +157,21 @@ PlasmoidItem {
         link = "none"
         errorText = ""
         setError = ""
+        settingError = ""
         ancError = ""
     }
 
     onBudsAddressChanged: {
         quickRetries = 0
+        settingsRetries = 0
         resetData()
         loadState()
         refresh()
-        readSettings()
     }
+
+    // settings are read once the buds answer (the first good status read),
+    // so a slow connect doesn't leave the switches missing
+    onHasDataChanged: if (hasData) readSettings()
 
     // the buds keep their mode in the case, so start from the last one seen
     function loadState() {
@@ -386,6 +391,13 @@ PlasmoidItem {
     // key -> true/false; undefined while unknown (row hidden)
     property var settingValues: ({})
     property int pendingSettingSets: 0
+    property string settingError: ""
+
+    Timer {
+        id: settingErrorClear
+        interval: 20000
+        onTriggered: root.settingError = ""
+    }
     property bool settingsQueued: false
 
     // read less often than battery: on connect and when the popup opens
@@ -397,13 +409,27 @@ PlasmoidItem {
             settingsQueued = false
             if (address !== budsAddress) { readSettings(); return }
             if (pendingSettingSets > 0) return
-            const values = {}
+            // only overwrite what was read; a failed or missing answer keeps
+            // the last known value instead of hiding the switch
+            const values = Object.assign({}, settingValues)
             for (const line of out.split("\n")) {
                 const m = line.trim().match(/^setting (ohd|speech-detection|multipoint) (true|false)$/)
                 if (m) values[m[1]] = m[2] === "true"
             }
             settingValues = values
+            // nothing known yet (the buds didn't answer): try again soon
+            if (Object.keys(values).length === 0 && settingsRetries < maxQuickRetries) {
+                settingsRetries++
+                settingsRetry.restart()
+            }
         })
+    }
+
+    property int settingsRetries: 0
+    Timer {
+        id: settingsRetry
+        interval: 3000
+        onTriggered: root.readSettings()
     }
 
     function setSetting(key, value) {
@@ -417,13 +443,18 @@ PlasmoidItem {
         run(["set-setting", pbpctrlCmd, address, key, value ? "true" : "false"], (out) => {
             pendingSettingSets--
             if (address !== budsAddress) return
-            if (/^ok$/m.test(out)) return
-            const m = out.match(/^error (.*)$/m)
-            setError = i18n("Could not change the setting: %1", m ? m[1] : i18n("the buds are not connected"))
-            setErrorClear.restart()
-            const reverted = Object.assign({}, settingValues)
-            reverted[key] = previous
-            settingValues = reverted
+            if (/^ok$/m.test(out)) {
+                settingError = ""
+            } else {
+                const m = out.match(/^error (.*)$/m)
+                settingError = i18n("Could not change the setting: %1", m ? m[1] : i18n("the buds are not connected"))
+                settingErrorClear.restart()
+                const reverted = Object.assign({}, settingValues)
+                reverted[key] = previous
+                settingValues = reverted
+            }
+            // the buds may still have applied it (e.g. after a timeout): ask
+            if (pendingSettingSets === 0 && settingError !== "") readSettings()
         })
     }
 
@@ -443,7 +474,7 @@ PlasmoidItem {
 
     Connections {
         target: Plasmoid.configuration
-        function onPbpctrlPathChanged() { root.refresh() }
+        function onPbpctrlPathChanged() { root.refresh(); root.readSettings() }
     }
 
     onExpandedChanged: if (root.expanded) { root.refresh(); root.readSettings() }
@@ -693,7 +724,11 @@ PlasmoidItem {
                             // a click overrides "checked"; put the binding back
                             checked = Qt.binding(() => settingRow.value === true)
                         }
-                        PlasmaComponents3.ToolTip { text: settingRow.modelData.help }
+                        PlasmaComponents3.ToolTip {
+                            text: settingRow.modelData.help
+                            visible: settingRow.hovered
+                            delay: Kirigami.Units.toolTipDelay
+                        }
                     }
                 }
             }

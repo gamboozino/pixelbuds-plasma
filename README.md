@@ -4,7 +4,7 @@ A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for 
 
 It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
 
-![The popup: battery for the left bud, case and right bud, and the four noise control modes](docs/popup.png)
+![The popup: battery for the left bud, case and right bud, the four noise control modes, and switches for in-ear detection, conversation detection and multipoint](docs/popup.png)
 
 ## Requirements
 
@@ -23,7 +23,7 @@ It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all 
 Pick one:
 
 - **From a release:** download `pixelbuds-plasma-<version>.plasmoid` from the [releases page](https://github.com/gamboozino/pixelbuds-plasma/releases). Then right-click the panel > Add Widgets > Get New Widgets > Install Widget From Local File, or run `kpackagetool6 -t Plasma/Applet -i pixelbuds-plasma-<version>.plasmoid`.
-- **From source:** clone this repository and run `./install.sh`. Run it again after pulling changes to update.
+- **From source:** clone this repository and run `./install.sh`. Run it again after pulling changes to update. `./make-plasmoid.sh` builds the `.plasmoid` file.
 
 The widget turns on its own system tray entry. If it doesn't appear, enable "Audio: Pixel Buds" under System Tray Settings > Entries. That name is what puts it between Audio Volume and Bluetooth in the tray. You can also add it to a panel on its own.
 
@@ -40,7 +40,7 @@ rm -r ~/.local/state/pixelbuds-widget
 
 - Left click opens the popup with battery levels and noise control.
 - Middle click switches to the next noise control mode.
-- Switches in the popup turn in-ear detection, conversation detection and multipoint on or off.
+- Switches in the popup turn in-ear detection, conversation detection and multipoint on or off. A switch is hidden if the buds don't report that setting.
 - The tray icon shows the current noise control mode (plain headphones until it is known).
 - A small red dot appears on the icon when a bud drops to the low level (20% by default).
 - The tray entry hides itself while the buds aren't connected, and comes back as soon as they connect.

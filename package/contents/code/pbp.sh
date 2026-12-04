@@ -4,6 +4,7 @@
 #   pbp.sh status  <pbpctrl> <address>
 #   pbp.sh set-anc <pbpctrl> <address> <off|active|aware|adaptive>
 #   pbp.sh settings <pbpctrl> <address>      -> "setting <name> true|false"
+#                                               or "setting-error <name> <message>"
 #   pbp.sh set-setting <pbpctrl> <address> <ohd|speech-detection|multipoint> <true|false>
 #
 # "status" prints the lines of "pbpctrl show battery", then "anc: <mode>" or
@@ -102,7 +103,7 @@ trap 'exit 1' TERM INT HUP   # so the EXIT trap also runs when the widget kills 
 # Run pbpctrl with a time limit. Prints its stdout on success; on failure
 # prints "error <message>" (the last line of its stderr) and returns 1.
 run() {
-    out=$(timeout -k 2 10 "$pbp" -d "$addr" "$@" 2>"$errfile")
+    out=$(timeout -k 2 "${limit:-10}" "$pbp" -d "$addr" "$@" 2>"$errfile")
     rc=$?
     if [ $rc -eq 0 ]; then
         printf '%s\n' "$out"
@@ -128,6 +129,9 @@ status)
     fi
     ;;
 settings)
+    # short limit: a setting the firmware doesn't answer shouldn't hold up
+    # the queue for long
+    limit=4
     for s in ohd speech-detection multipoint; do
         if v=$(run get "$s"); then
             echo "setting $s $v"
