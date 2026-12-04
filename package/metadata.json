@@ -1,0 +1,21 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "gambuzino24"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Battery and noise control for Google Pixel Buds Pro and Pro 2",
+        "Icon": "audio-headphones",
+        "Id": "io.github.gamboozino.pixelbuds",
+        "License": "GPL-3.0-or-later",
+        "Name": "Pixel Buds",
+        "Version": "0.1.0",
+        "Website": "https://github.com/gamboozino/pixelbuds-plasma"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

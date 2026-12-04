@@ -1,0 +1,46 @@
+# Pixel Buds for Plasma
+
+A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for each bud and the case, and switches noise control between Off, Transparency, Noise cancelling and Adaptive.
+
+It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
+
+## Install
+
+1. Install pbpctrl:
+
+   ```sh
+   cargo install pbpctrl --git https://github.com/qzed/pbpctrl/
+   ```
+
+   On Arch it's also in the AUR as `pbpctrl` or `pbpctrl-git`. The widget looks in `~/.local/bin` and `~/.cargo/bin` as well as your `PATH`. You can also set the full path in the widget settings.
+
+2. Install the widget:
+
+   ```sh
+   ./install.sh
+   ```
+
+3. Add "Pixel Buds" to a panel, or turn it on under System Tray Settings > Entries.
+
+## Use
+
+- Left click opens the popup with battery levels and noise control.
+- Middle click switches to the next noise control mode.
+- The icon badge shows the lower of the two bud levels.
+- The tray entry hides itself while the buds aren't connected.
+
+The case only reports its battery while at least one bud is inside it.
+
+The widget only runs pbpctrl while BlueZ reports the buds as connected, so it never wakes or reconnects them. With more than one pair, set the address in the widget settings.
+
+## Settings
+
+- pbpctrl command
+- device address (empty picks the first connected Pixel Buds)
+- refresh interval (default 60 seconds; the connection check runs every 10 seconds)
+- battery badge on the icon
+- whether Adaptive appears in the list
+
+## License
+
+GPL-3.0-or-later. pbpctrl is a separate project under MIT/Apache-2.0.
