@@ -42,7 +42,6 @@ rm -r ~/.local/state/pixelbuds-widget
 - Middle click switches to the next noise control mode.
 - Switches in the popup turn in-ear detection, conversation detection and multipoint on or off. A switch is hidden if the buds don't report that setting.
 - The Equalizer section (collapsed by default) has five sliders from -6 to +6 dB; a change is sent when you let go of the slider.
-- A bud's card says "in case" while it's in the charging case.
 - The tray icon shows the current noise control mode (plain headphones until it is known).
 - A small red dot appears on the icon when a bud drops to the low level (20% by default).
 - The tray entry hides itself while the buds aren't connected, and comes back as soon as they connect.

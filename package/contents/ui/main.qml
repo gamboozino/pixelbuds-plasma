@@ -61,8 +61,6 @@ PlasmoidItem {
         }
     }
     property var batteries: emptyBatteries()
-    // "in case" / "out of case" / "" (unknown) per bud
-    property var placement: ({ left: "", right: "" })
 
     readonly property string warningText: {
         if (link === "missing") return i18n("pbpctrl is not installed")
@@ -157,7 +155,6 @@ PlasmoidItem {
         lastCase = null
         hasData = false
         settingValues = ({})
-        placement = ({ left: "", right: "" })
         eqValues = null
         eqDraft = null
         link = "none"
@@ -306,7 +303,6 @@ PlasmoidItem {
             return
         }
         const b = emptyBatteries()
-        const place = { left: "", right: "" }
         let sawBattery = false, err = "", newAnc = "", newAncError = ""
         for (const raw of out.split("\n")) {
             const line = raw.trim()
@@ -326,8 +322,6 @@ PlasmoidItem {
                 if (m[2] !== undefined)
                     b[key] = { level: Math.min(parseInt(m[2]), 100), charging: m[3] === "charging" }
                 sawBattery = true
-            } else if ((m = line.match(/^place (left|right) bud:\s+(in case|out of case)$/))) {
-                place[m[1]] = m[2]
             } else if ((m = line.match(/^anc: (off|active|aware|adaptive)$/))) {
                 newAnc = m[1]
             } else if ((m = line.match(/^anc: (.*)$/))) {
@@ -344,7 +338,6 @@ PlasmoidItem {
             return
         }
         batteries = b
-        placement = place
         if (b["case"].level >= 0) {
             lastCase = { level: b["case"].level, time: Date.now() }
             saveState("case", [String(lastCase.level), String(lastCase.time)])
@@ -711,10 +704,7 @@ PlasmoidItem {
                             }
                             PlasmaComponents3.Label {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: card.modelData.key !== "case" && root.placement[card.modelData.key] === "in case"
-                                    ? i18n("%1 · in case", card.modelData.label) : card.modelData.label
-                                elide: Text.ElideRight
-                                Layout.maximumWidth: cardColumn.width
+                                text: card.modelData.label
                                 opacity: 0.7
                             }
                         }

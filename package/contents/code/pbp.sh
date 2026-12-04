@@ -122,15 +122,7 @@ run() {
 
 case "$cmd" in
 status)
-    # "show runtime" has battery and placement in one read; print the battery
-    # lines as they are and placement as "place <bud>: in case|out of case"
-    rt=$(run show runtime) || { printf '%s\n' "$rt"; exit 0; }
-    printf '%s\n' "$rt" | awk '
-        /^battery:/   { s = "b"; next }
-        /^placement:/ { s = "p"; next }
-        /^[^ ]/       { s = "" }
-        s == "b" && NF { sub(/^ +/, ""); print }
-        s == "p" && NF { sub(/^ +/, ""); print "place " $0 }'
+    run show battery || exit 0
     if anc=$(run get anc); then
         echo "anc: $anc"
     else
