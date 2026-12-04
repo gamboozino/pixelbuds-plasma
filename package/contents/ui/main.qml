@@ -433,6 +433,7 @@ PlasmoidItem {
     // one gap for the popup edge, between cards, between tiles and between
     // the two sections
     readonly property int gap: Kirigami.Units.smallSpacing * 2
+    readonly property real labelPointSize: Kirigami.Theme.defaultFont.pointSize * 1.15
 
     function batteryIcon(bat) {
         if (bat.level < 0) return "battery-missing-symbolic"
@@ -441,10 +442,10 @@ PlasmoidItem {
     }
 
     fullRepresentation: PlasmaExtras.Representation {
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 15
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 18
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 14
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 16
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 22
+        Layout.minimumHeight: root.ready ? contentColumn.implicitHeight + root.gap * 2 : Kirigami.Units.gridUnit * 12
+        Layout.preferredHeight: Layout.minimumHeight
         collapseMarginsHint: true
 
         PlasmaExtras.PlaceholderMessage {
@@ -473,8 +474,13 @@ PlasmoidItem {
             }
         }
 
+        // natural size, anchored at the top like other tray popups; the tray
+        // makes every popup at least 24 grid units square
         ColumnLayout {
-            anchors.fill: parent
+            id: contentColumn
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.margins: root.gap
             spacing: root.gap
             visible: root.ready
@@ -523,14 +529,14 @@ PlasmoidItem {
 
                             Kirigami.Icon {
                                 Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                                 source: root.batteryIcon(card.bat)
                                 opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
                             }
                             Kirigami.Heading {
                                 Layout.alignment: Qt.AlignHCenter
-                                level: 2
+                                level: 1
                                 text: card.known ? i18n("%1%", card.bat.level) : "–"
                                 color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
                                     ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
@@ -539,6 +545,7 @@ PlasmoidItem {
                             PlasmaComponents3.Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: card.modelData.label
+                                font.pointSize: root.labelPointSize
                                 opacity: 0.7
                             }
                         }
@@ -549,7 +556,6 @@ PlasmoidItem {
             // Noise control: 2x2 buttons filling the rest
             GridLayout {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
                 columns: 2
                 rowSpacing: root.gap
                 columnSpacing: root.gap
@@ -560,9 +566,8 @@ PlasmoidItem {
                         id: ancTile
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
                         Layout.preferredWidth: 1
-                        Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
+                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 3
                         text: modelData.label
                         // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
@@ -584,13 +589,14 @@ PlasmoidItem {
                         // icon and label kept together in the middle of the button
                         contentItem: Item {
                             ColumnLayout {
+                                id: tileColumn
                                 anchors.centerIn: parent
                                 width: parent.width
                                 spacing: Kirigami.Units.smallSpacing
                                 Kirigami.Icon {
                                     Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.large
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.large
                                     source: Qt.resolvedUrl("../icons/" + modelData.icon + ".svg")
                                     isMask: true
                                     color: Kirigami.Theme.textColor
@@ -600,6 +606,7 @@ PlasmoidItem {
                                     horizontalAlignment: Text.AlignHCenter
                                     text: modelData.label
                                     wrapMode: Text.WordWrap
+                                    font.pointSize: root.labelPointSize
                                 }
                             }
                         }
