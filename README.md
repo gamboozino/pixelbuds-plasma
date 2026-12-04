@@ -4,23 +4,35 @@ A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for 
 
 It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
 
+## Requirements
+
+- KDE Plasma 6 with BlueZ (the `bluetoothctl` command; on Arch it's in `bluez-utils`)
+- `flock` and `timeout` (util-linux and coreutils, installed almost everywhere)
+- [pbpctrl](https://github.com/qzed/pbpctrl), which needs Rust to build. See its README for build dependencies (on Fedora, for example, `dbus-devel`, `protobuf-compiler` and `protobuf-devel`).
+
+  ```sh
+  cargo install pbpctrl --git https://github.com/qzed/pbpctrl/
+  ```
+
+  On Arch it's also in the AUR as `pbpctrl` or `pbpctrl-git`. The widget looks in `~/.local/bin` and `~/.cargo/bin` as well as your `PATH`, or you can set the full path in the widget settings.
+
 ## Install
 
-1. Install pbpctrl:
+Pick one:
 
-   ```sh
-   cargo install pbpctrl --git https://github.com/qzed/pbpctrl/
-   ```
+- **From a release:** download `pixelbuds-plasma-<version>.plasmoid` from the [releases page](https://github.com/gamboozino/pixelbuds-plasma/releases). Then right-click the panel > Add Widgets > Get New Widgets > Install Widget From Local File, or run `kpackagetool6 -t Plasma/Applet -i pixelbuds-plasma-<version>.plasmoid`.
+- **From source:** clone this repository and run `./install.sh`. Run it again after pulling changes to update.
 
-   On Arch it's also in the AUR as `pbpctrl` or `pbpctrl-git`. The widget looks in `~/.local/bin` and `~/.cargo/bin` as well as your `PATH`. You can also set the full path in the widget settings.
+The widget turns on its own system tray entry. If it doesn't appear, enable "Audio: Pixel Buds" under System Tray Settings > Entries. That name is what puts it between Audio Volume and Bluetooth in the tray. You can also add it to a panel on its own.
 
-2. Install the widget:
+Updating the widget resets its settings (Plasma re-creates it), so set the device address or pbpctrl path again if you changed them. The last noise control mode and case reading are kept.
 
-   ```sh
-   ./install.sh
-   ```
+To uninstall:
 
-   This also turns on its system tray entry. Run it again after pulling changes; it updates the widget and turns the entry back on. You can also add it to a panel instead; it is listed as "Audio: Pixel Buds" so the tray sorts it between Audio Volume and Bluetooth.
+```sh
+kpackagetool6 -t Plasma/Applet -r io.github.gamboozino.pixelbuds
+rm -r ~/.local/state/pixelbuds-widget
+```
 
 ## Use
 
@@ -41,6 +53,10 @@ The widget follows Bluetooth connections through BlueZ and only runs pbpctrl whi
 - refresh interval for battery and noise control (default 60 seconds)
 - low battery dot and its level
 - whether Adaptive appears in the list
+
+## Not affiliated with Google
+
+Pixel Buds is a trademark of Google LLC. This is an independent project and is not made, endorsed or supported by Google.
 
 ## License
 

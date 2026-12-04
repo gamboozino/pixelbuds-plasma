@@ -30,8 +30,10 @@ esac
 #   pbp.sh state-set <pbpctrl> <address> case <level> <ms>
 case "$cmd" in
 state-get|state-set)
+    hex='[0-9A-Fa-f][0-9A-Fa-f]'
     case "$addr" in
-        ""|*[!0-9A-Fa-f:]*) exit 0 ;;
+        $hex:$hex:$hex:$hex:$hex:$hex) ;;
+        *) exit 0 ;;
     esac
     dir="${XDG_STATE_HOME:-$HOME/.local/state}/pixelbuds-widget"
     file="$dir/$(printf '%s' "$addr" | tr 'a-f:' 'A-F_')"
@@ -46,10 +48,9 @@ state-get|state-set)
             off|active|aware|adaptive) printf 'mode %s\n' "$5" > "$file.mode" ;;
         esac ;;
     case)
-        case "$5$6" in
-            ""|*[!0-9]*) ;;
-            *) printf 'case %s %s\n' "$5" "$6" > "$file.case" ;;
-        esac ;;
+        case "$5" in ""|*[!0-9]*) exit 0 ;; esac
+        case "$6" in ""|*[!0-9]*) exit 0 ;; esac
+        printf 'case %s %s\n' "$5" "$6" > "$file.case" ;;
     esac
     exit 0
     ;;
@@ -63,6 +64,15 @@ if [ -z "$addr" ]; then
     echo "error no device address"
     exit 0
 fi
+for tool in bluetoothctl flock timeout; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        case "$tool" in
+            bluetoothctl) echo "error bluetoothctl not found (part of BlueZ; bluez-utils on Arch)" ;;
+            *) echo "error $tool not found (part of util-linux / coreutils)" ;;
+        esac
+        exit 0
+    fi
+done
 
 # The buds take one control connection at a time; this lock also covers
 # several copies of the widget (tray plus panel).
@@ -80,8 +90,12 @@ if ! timeout -k 1 3 bluetoothctl info "$addr" 2>/dev/null | grep -q "^[[:space:]
     exit 0
 fi
 
-errfile=$(mktemp "$runtime/pixelbuds-widget.XXXXXX") || errfile=/dev/null
+# Only the lock holder creates these, so any left over are from a run that
+# was killed before it could clean up.
+rm -f "$runtime"/pixelbuds-widget.??????
+errfile=$(mktemp "$runtime/pixelbuds-widget.XXXXXX") || { echo "error cannot create a temporary file"; exit 0; }
 trap 'rm -f "$errfile"' EXIT
+trap 'exit 1' TERM INT HUP   # so the EXIT trap also runs when the widget kills us
 
 # Run pbpctrl with a time limit. Prints its stdout on success; on failure
 # prints "error <message>" (the last line of its stderr) and returns 1.

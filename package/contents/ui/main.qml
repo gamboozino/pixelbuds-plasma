@@ -78,7 +78,7 @@ PlasmoidItem {
     property double now: Date.now()
     Timer {
         interval: 30000
-        running: root.expanded
+        running: root.present   // the tray tooltip shows the age too
         repeat: true
         triggeredOnStart: true
         onTriggered: root.now = Date.now()
@@ -268,7 +268,7 @@ PlasmoidItem {
     // The helper limits each step itself; this only catches a stuck shell.
     Timer {
         id: watchdog
-        interval: 45000
+        interval: 60000   // above the helper's worst case (lock wait + reads)
         onTriggered: if (root.current) root.finish("error " + i18n("command timed out"))
     }
 
@@ -281,11 +281,17 @@ PlasmoidItem {
         // updated yet when this runs from onBudsAddressChanged
         if (budsAddress === "" || statusQueued) return
         statusQueued = true
-        run(["status", pbpctrlCmd, budsAddress], parseStatus)
+        const address = budsAddress
+        run(["status", pbpctrlCmd, address], (out) => parseStatus(out, address))
     }
 
-    function parseStatus(out) {
+    function parseStatus(out, address) {
         statusQueued = false
+        // an answer about buds that are gone, or about another pair
+        if (address !== budsAddress) {
+            refresh()
+            return
+        }
         const b = emptyBatteries()
         let sawBattery = false, err = "", newAnc = "", newAncError = ""
         for (const raw of out.split("\n")) {
@@ -342,8 +348,10 @@ PlasmoidItem {
         const previous = anc
         anc = value
         pendingSets++
-        run(["set-anc", pbpctrlCmd, budsAddress, value], (out) => {
+        const address = budsAddress
+        run(["set-anc", pbpctrlCmd, address, value], (out) => {
             pendingSets--
+            if (address !== budsAddress) return
             if (/^ok$/m.test(out)) {
                 setError = ""
             } else {
@@ -493,7 +501,7 @@ PlasmoidItem {
 
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + root.gap
+                        implicitHeight: cardColumn.implicitHeight + root.gap * 1.5
                         radius: Kirigami.Units.smallSpacing
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
 
