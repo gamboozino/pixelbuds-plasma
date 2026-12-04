@@ -137,12 +137,12 @@ PlasmoidItem {
         const parts = []
         const b = batteries
         if (b.left.level >= 0) parts.push(i18n("Left %1%", b.left.level))
-        if (b.right.level >= 0) parts.push(i18n("Right %1%", b.right.level))
         if (b["case"].level >= 0) parts.push(i18n("Case %1%", b["case"].level))
         else if (lastCase) {
             const age = ageText(lastCase.time)
             parts.push(age ? i18n("Case %1% (%2)", lastCase.level, age) : i18n("Case %1%", lastCase.level))
         }
+        if (b.right.level >= 0) parts.push(i18n("Right %1%", b.right.level))
         if (anc) parts.push(ancLabel(anc))
         return parts.join(" · ")
     }
@@ -479,8 +479,8 @@ PlasmoidItem {
                 Repeater {
                     model: [
                         { key: "left", label: i18n("Left") },
-                        { key: "right", label: i18n("Right") },
-                        { key: "case", label: i18n("Case") }
+                        { key: "case", label: i18n("Case") },
+                        { key: "right", label: i18n("Right") }
                     ]
                     delegate: Rectangle {
                         id: card
