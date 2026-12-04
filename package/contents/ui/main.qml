@@ -471,7 +471,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         Layout.fillHeight: true   // all three cards share one height
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + Kirigami.Units.smallSpacing * 2
+                        implicitHeight: cardColumn.implicitHeight + Kirigami.Units.smallSpacing
                         radius: Kirigami.Units.smallSpacing
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
 
