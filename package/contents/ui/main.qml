@@ -433,7 +433,11 @@ PlasmoidItem {
     // one gap for the popup edge, between cards, between tiles and between
     // the two sections
     readonly property int gap: Kirigami.Units.smallSpacing * 2
-    readonly property real labelPointSize: Kirigami.Theme.defaultFont.pointSize * 1.15
+    // The tray makes every popup at least 24 grid units square. Rather than
+    // stretch the tiles or leave space empty, everything is drawn at its
+    // natural proportions and scaled up to the space there is.
+    property real uiScale: 1
+    readonly property real labelPointSize: Kirigami.Theme.defaultFont.pointSize * 1.15 * uiScale
 
     function batteryIcon(bat) {
         if (bat.level < 0) return "battery-missing-symbolic"
@@ -442,10 +446,20 @@ PlasmoidItem {
     }
 
     fullRepresentation: PlasmaExtras.Representation {
+        id: popup
         Layout.minimumWidth: Kirigami.Units.gridUnit * 18
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 22
-        Layout.minimumHeight: root.ready ? contentColumn.implicitHeight + root.gap * 2 : Kirigami.Units.gridUnit * 12
-        Layout.preferredHeight: Layout.minimumHeight
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 20
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 17
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 17
+
+        // natural layout is about 18 x 16.5 grid units at scale 1
+        Binding {
+            target: root
+            property: "uiScale"
+            value: Math.max(1, Math.min(1.6,
+                (popup.width - root.gap * 2) / (Kirigami.Units.gridUnit * 18),
+                (popup.height - root.gap * 2) / (Kirigami.Units.gridUnit * 16.5)))
+        }
         collapseMarginsHint: true
 
         PlasmaExtras.PlaceholderMessage {
@@ -474,13 +488,9 @@ PlasmoidItem {
             }
         }
 
-        // natural size, anchored at the top like other tray popups; the tray
-        // makes every popup at least 24 grid units square
         ColumnLayout {
             id: contentColumn
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
+            anchors.fill: parent
             anchors.margins: root.gap
             spacing: root.gap
             visible: root.ready
@@ -507,7 +517,7 @@ PlasmoidItem {
 
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        implicitHeight: cardColumn.implicitHeight + root.gap * 1.5
+                        implicitHeight: cardColumn.implicitHeight + root.gap * 1.5 * root.uiScale
                         radius: Kirigami.Units.smallSpacing
                         color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.06)
 
@@ -529,14 +539,15 @@ PlasmoidItem {
 
                             Kirigami.Icon {
                                 Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                                Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.medium * root.uiScale)
+                                Layout.preferredHeight: Layout.preferredWidth
                                 source: root.batteryIcon(card.bat)
                                 opacity: card.stale ? 0.55 : card.known ? 1 : 0.4
                             }
                             Kirigami.Heading {
                                 Layout.alignment: Qt.AlignHCenter
                                 level: 1
+                                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.35 * root.uiScale
                                 text: card.known ? i18n("%1%", card.bat.level) : "–"
                                 color: card.known && card.bat.level <= Plasmoid.configuration.lowLevel
                                     ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
@@ -556,6 +567,7 @@ PlasmoidItem {
             // Noise control: 2x2 buttons filling the rest
             GridLayout {
                 Layout.fillWidth: true
+                Layout.fillHeight: true   // takes up whatever the scaling leaves
                 columns: 2
                 rowSpacing: root.gap
                 columnSpacing: root.gap
@@ -566,8 +578,9 @@ PlasmoidItem {
                         id: ancTile
                         required property var modelData
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         Layout.preferredWidth: 1
-                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 3
+                        Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 3 * root.uiScale
                         text: modelData.label
                         // not checkable: the highlight follows the buds' real state
                         checked: root.anc === modelData.value
@@ -595,8 +608,8 @@ PlasmoidItem {
                                 spacing: Kirigami.Units.smallSpacing
                                 Kirigami.Icon {
                                     Layout.alignment: Qt.AlignHCenter
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.large
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.large
+                                    Layout.preferredWidth: Math.round(Kirigami.Units.iconSizes.large * root.uiScale)
+                                    Layout.preferredHeight: Layout.preferredWidth
                                     source: Qt.resolvedUrl("../icons/" + modelData.icon + ".svg")
                                     isMask: true
                                     color: Kirigami.Theme.textColor
