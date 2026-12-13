@@ -48,12 +48,23 @@ state-get|state-set)
     case "$4" in
     mode)
         case "$5" in
-            off|active|aware|adaptive) printf 'mode %s\n' "$5" > "$file.mode" ;;
+            off|active|aware|adaptive)
+                if printf 'mode %s\n' "$5" > "$file.mode.tmp.$$" && mv -f "$file.mode.tmp.$$" "$file.mode"; then
+                    echo "ok"
+                else
+                    rm -f "$file.mode.tmp.$$"
+                fi
+                ;;
         esac ;;
     case)
         case "$5" in ""|*[!0-9]*) exit 0 ;; esac
         case "$6" in ""|*[!0-9]*) exit 0 ;; esac
-        printf 'case %s %s\n' "$5" "$6" > "$file.case" ;;
+        if printf 'case %s %s\n' "$5" "$6" > "$file.case.tmp.$$" && mv -f "$file.case.tmp.$$" "$file.case"; then
+            echo "ok"
+        else
+            rm -f "$file.case.tmp.$$"
+        fi
+        ;;
     esac
     exit 0
     ;;
@@ -80,7 +91,8 @@ done
 # The buds take one control connection at a time; this lock also covers
 # several copies of the widget (tray plus panel).
 runtime=${XDG_RUNTIME_DIR:-/tmp}
-exec 9>"$runtime/pixelbuds-widget.lock"
+prefix="pixelbuds-widget-$(id -u)"
+exec 9>"$runtime/$prefix.lock"
 if ! flock -w 20 9; then
     echo "error another command is still running"
     exit 0
@@ -95,8 +107,8 @@ fi
 
 # Only the lock holder creates these, so any left over are from a run that
 # was killed before it could clean up.
-rm -f "$runtime"/pixelbuds-widget.??????
-errfile=$(mktemp "$runtime/pixelbuds-widget.XXXXXX") || { echo "error cannot create a temporary file"; exit 0; }
+rm -f "$runtime/$prefix".??????
+errfile=$(mktemp "$runtime/$prefix.XXXXXX") || { echo "error cannot create a temporary file"; exit 0; }
 trap 'rm -f "$errfile"' EXIT
 trap 'exit 1' TERM INT HUP   # so the EXIT trap also runs when the widget kills us
 
@@ -150,6 +162,7 @@ set-setting)
     fi
     ;;
 set-anc)
+    case "$4" in off|active|aware|adaptive) ;; *) echo "error unknown noise control mode"; exit 0 ;; esac
     if out=$(run set anc "$4"); then
         echo "ok"
     else

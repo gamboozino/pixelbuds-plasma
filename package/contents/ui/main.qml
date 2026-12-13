@@ -13,8 +13,17 @@ PlasmoidItem {
 
     // ---- which buds -------------------------------------------------------
 
-    // Bluetooth classes of Pixel Buds Pro and Pro 2 (same check as pbpctrl)
+    // Bluetooth classes of Pixel Buds Pro and Pro 2 (fallback when SDP UUIDs
+    // are not yet populated) and their Maestro RFCOMM control service UUID.
     readonly property var budsClasses: [0x240404, 0x244404]
+    readonly property string maestroUuid: "25e97ff7-24ce-4c4c-8951-f764a708f7b5"
+
+    function isBudsDevice(d) {
+        const uuids = d.uuids
+        if (uuids && uuids.length > 0)
+            return uuids.some(u => String(u).toLowerCase() === maestroUuid)
+        return budsClasses.indexOf(d.deviceClass) >= 0
+    }
 
     readonly property string configuredAddress:
         Plasmoid.configuration.deviceAddress.trim().toUpperCase()
@@ -30,7 +39,7 @@ PlasmoidItem {
             const d = list[i]
             if (configuredAddress
                     ? d.address.toUpperCase() === configuredAddress
-                    : budsClasses.indexOf(d.deviceClass) >= 0)
+                    : isBudsDevice(d))
                 return d
         }
         return null
@@ -45,6 +54,7 @@ PlasmoidItem {
     property string errorText: ""
     property bool hasData: false
     property string anc: ""
+    property string confirmedAnc: ""
     property int pendingSets: 0
     // problems that don't stop the battery read: a failed mode change, or a
     // mode that could not be read; shown under the noise control tiles
@@ -150,10 +160,12 @@ PlasmoidItem {
     function resetData() {
         batteries = emptyBatteries()
         anc = ""
+        confirmedAnc = ""
         savedMode = ""
         lastCase = null
         hasData = false
         settingValues = ({})
+        lastSettingsRead = 0
         link = "none"
         errorText = ""
         setError = ""
@@ -161,13 +173,25 @@ PlasmoidItem {
         ancError = ""
     }
 
-    onBudsAddressChanged: {
+    property string activeAddress: ""
+
+    function handleAddressChange() {
+        if (budsAddress === activeAddress) return
+        activeAddress = budsAddress
         quickRetries = 0
         settingsRetries = 0
+        quickRetry.stop()
+        settingsRetry.stop()
+        clearStaleJobs()
         resetData()
         loadState()
         refresh()
     }
+
+    onBudsAddressChanged: handleAddressChange()
+
+    // Cover adding/re-adding the widget when BluezQt already has connected devices.
+    Component.onCompleted: handleAddressChange()
 
     // settings are read once the buds answer (the first good status read),
     // so a slow connect doesn't leave the switches missing
@@ -182,6 +206,7 @@ PlasmoidItem {
             let m
             if ((m = out.match(/^mode (off|active|aware|adaptive)$/m))) {
                 savedMode = m[1]
+                if (confirmedAnc === "") confirmedAnc = m[1]
                 if (anc === "") anc = m[1]
             }
             if (!lastCase && (m = out.match(/^case (\d+) (\d+)$/m)))
@@ -194,10 +219,10 @@ PlasmoidItem {
             run(["state-set", pbpctrlCmd, budsAddress, key].concat(values), null)
     }
 
-    onAncChanged: {
-        if (anc !== "" && anc !== savedMode) {
-            savedMode = anc
-            saveState("mode", [anc])
+    function rememberMode(mode) {
+        if (mode !== "" && mode !== savedMode) {
+            savedMode = mode
+            saveState("mode", [mode])
         }
     }
 
@@ -231,9 +256,48 @@ PlasmoidItem {
     }
 
     // One command at a time: the buds take a single control connection.
-    function run(args, callback) {
-        queue.push({ args: args, callback: callback })
+    // options: { priority, coalesceKey, onDrop }
+    function run(args, callback, options) {
+        const opts = options || ({})
+        const job = {
+            args: args,
+            address: args.length > 2 ? args[2] : "",
+            callback: callback,
+            priority: Boolean(opts.priority),
+            coalesceKey: opts.coalesceKey || "",
+            onDrop: opts.onDrop || null
+        }
+        if (job.coalesceKey) {
+            for (let i = queue.length - 1; i >= 0; i--) {
+                if (queue[i].coalesceKey === job.coalesceKey && queue[i].address === job.address) {
+                    const dropped = queue.splice(i, 1)[0]
+                    if (dropped.onDrop) dropped.onDrop()
+                }
+            }
+        }
+        if (job.priority) {
+            // Place user writes ahead of queued background reads, preserving
+            // FIFO order among priority writes themselves.
+            let idx = 0
+            while (idx < queue.length && queue[idx].priority) idx++
+            queue.splice(idx, 0, job)
+        } else {
+            queue.push(job)
+        }
         if (!current) next()
+    }
+
+    function clearStaleJobs() {
+        const kept = []
+        for (let i = 0; i < queue.length; i++) {
+            const job = queue[i]
+            if (job.address === "" || job.address === budsAddress) {
+                kept.push(job)
+            } else if (job.onDrop) {
+                job.onDrop()
+            }
+        }
+        queue = kept
     }
 
     function next() {
@@ -264,7 +328,7 @@ PlasmoidItem {
                 return
             }
             let out = data["stdout"] || ""
-            if (!out.trim()) {
+            if (!out.trim() && data["exit code"] !== 0) {
                 const err = (data["stderr"] || "").trim().split("\n").pop()
                 out = "error " + (err || i18n("no answer from the helper (exit code %1)", data["exit code"]))
             }
@@ -289,7 +353,9 @@ PlasmoidItem {
         if (budsAddress === "" || statusQueued) return
         statusQueued = true
         const address = budsAddress
-        run(["status", pbpctrlCmd, address], (out) => parseStatus(out, address))
+        run(["status", pbpctrlCmd, address], (out) => parseStatus(out, address), {
+            onDrop: () => { statusQueued = false }
+        })
     }
 
     function parseStatus(out, address) {
@@ -344,7 +410,11 @@ PlasmoidItem {
         errorText = ""
         // a status read before a mode change finished would undo the click
         if (pendingSets === 0) {
-            if (newAnc) anc = newAnc
+            if (newAnc) {
+                anc = newAnc
+                confirmedAnc = newAnc
+                rememberMode(newAnc)
+            }
             ancError = newAnc ? "" : i18n("Could not read noise control: %1",
                                          newAncError || i18n("no answer"))
         }
@@ -352,7 +422,6 @@ PlasmoidItem {
 
     function setAnc(value) {
         if (!ready || value === anc) return
-        const previous = anc
         anc = value
         pendingSets++
         const address = budsAddress
@@ -361,14 +430,22 @@ PlasmoidItem {
             if (address !== budsAddress) return
             if (/^ok$/m.test(out)) {
                 setError = ""
+                ancError = ""
+                confirmedAnc = value
+                rememberMode(value)
             } else {
                 const m = out.match(/^error (.*)$/m)
                 setError = i18n("Could not change noise control: %1",
                                 m ? m[1] : i18n("the buds are not connected"))
                 setErrorClear.restart()
-                if (anc === value) anc = previous   // the read below confirms
+                if (anc === value) anc = confirmedAnc   // the read below confirms
             }
-            refresh()
+            // only re-read on error to confirm what the buds actually applied
+            if (pendingSets === 0 && setError !== "") refresh()
+        }, {
+            priority: true,
+            coalesceKey: "set-anc",
+            onDrop: () => { pendingSets-- }
         })
     }
 
@@ -399,6 +476,7 @@ PlasmoidItem {
         onTriggered: root.settingError = ""
     }
     property bool settingsQueued: false
+    property double lastSettingsRead: 0
 
     // read less often than battery: on connect and when the popup opens
     function readSettings() {
@@ -417,11 +495,15 @@ PlasmoidItem {
                 if (m) values[m[1]] = m[2] === "true"
             }
             settingValues = values
-            // nothing known yet (the buds didn't answer): try again soon
-            if (Object.keys(values).length === 0 && settingsRetries < maxQuickRetries) {
+            if (Object.keys(values).length > 0) {
+                lastSettingsRead = Date.now()
+            } else if (settingsRetries < maxQuickRetries) {
+                // nothing known yet (the buds didn't answer): try again soon
                 settingsRetries++
                 settingsRetry.restart()
             }
+        }, {
+            onDrop: () => { settingsQueued = false }
         })
     }
 
@@ -455,6 +537,9 @@ PlasmoidItem {
             }
             // the buds may still have applied it (e.g. after a timeout): ask
             if (pendingSettingSets === 0 && settingError !== "") readSettings()
+        }, {
+            priority: true,
+            onDrop: () => { pendingSettingSets-- }
         })
     }
 
@@ -477,7 +562,10 @@ PlasmoidItem {
         function onPbpctrlPathChanged() { root.refresh(); root.readSettings() }
     }
 
-    onExpandedChanged: if (root.expanded) { root.refresh(); root.readSettings() }
+    onExpandedChanged: if (root.expanded) {
+        root.refresh()
+        if (Date.now() - root.lastSettingsRead > 60000) root.readSettings()
+    }
 
     // ---- panel icon -----------------------------------------------------
 
@@ -537,10 +625,19 @@ PlasmoidItem {
         Layout.preferredHeight: Layout.minimumHeight
         collapseMarginsHint: true
 
+        Kirigami.Action {
+            id: retryAction
+            icon.name: "view-refresh-symbolic"
+            text: i18n("Retry")
+            enabled: !root.busy
+            onTriggered: root.refresh()
+        }
+
         PlasmaExtras.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 2
             visible: !root.ready
+            helpfulAction: root.present && root.link === "error" ? retryAction : null
             iconName: {
                 if (!root.present) return "network-bluetooth-inactive-symbolic"
                 if (root.link === "missing" || root.link === "error") return "dialog-warning-symbolic"
@@ -651,8 +748,10 @@ PlasmoidItem {
                     delegate: PlasmaComponents3.ToolButton {
                         id: ancTile
                         required property var modelData
+                        required property int index
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
+                        Layout.columnSpan: root.ancModes.length === 3 && index === 2 ? 2 : 1
                         Layout.preferredHeight: tileColumn.implicitHeight + root.gap * 3.5
                         text: modelData.label
                         // not checkable: the highlight follows the buds' real state
