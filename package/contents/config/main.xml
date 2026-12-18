@@ -24,5 +24,8 @@
     <entry name="includeAdaptive" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="budModel" type="String">
+      <default>auto</default>
+    </entry>
   </group>
 </kcfg>

@@ -7,9 +7,9 @@
 #                                               or "setting-error <name> <message>"
 #   pbp.sh set-setting <pbpctrl> <address> <ohd|speech-detection|multipoint> <true|false>
 #
-# "status" prints the lines of "pbpctrl show battery", then "anc: <mode>" or
-# "anc-error <message>". "set-anc" prints "ok". Anything else is
-# "disconnected" or "error <message>".
+# "status" prints battery lines from "pbpctrl show runtime", optional
+# "place <bud>: in case|out of case", "anc: <mode>" or "anc-error <message>",
+# and optional "codec: <NAME>".
 
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 export PATH
@@ -31,6 +31,54 @@ esac
 #   pbp.sh state-get <pbpctrl> <address>               -> "mode X", "case LEVEL MS"
 #   pbp.sh state-set <pbpctrl> <address> mode <mode>
 #   pbp.sh state-set <pbpctrl> <address> case <level> <ms>
+# PipeWire / PulseAudio helper for active Bluetooth codec (bounded timeout).
+print_codec() {
+    command -v pactl >/dev/null 2>&1 || return 0
+    tag=$(printf '%s' "$addr" | tr 'a-f:' 'A-F_')
+    codec=$(timeout -k 1 2 env LC_ALL=C pactl list sinks 2>/dev/null | awk -v t="$tag" '
+        BEGIN { tl = tolower(t); in_dev = 0 }
+        /^[[:space:]]*Name:[[:space:]]*/ {
+            in_dev = (index(tolower($0), "bluez_output." tl) > 0 || index(tolower($0), "bluez_sink." tl) > 0)
+            next
+        }
+        in_dev && /(api\.bluez5\.codec|bluetooth\.codec)[[:space:]]*=/ {
+            gsub(/.*=[[:space:]]*"?|"?[[:space:]]*$/, "")
+            print tolower($0)
+            exit
+        }
+    ')
+    if [ -z "$codec" ]; then
+        codec=$(timeout -k 1 2 env LC_ALL=C pactl list cards 2>/dev/null | awk -v t="$tag" '
+            BEGIN { tl = tolower(t); in_dev = 0 }
+            /^[[:space:]]*Name:[[:space:]]*/ {
+                in_dev = (index(tolower($0), "bluez_card." tl) > 0)
+                next
+            }
+            in_dev && /(api\.bluez5\.codec|bluetooth\.codec)[[:space:]]*=/ {
+                gsub(/.*=[[:space:]]*"?|"?[[:space:]]*$/, "")
+                print tolower($0)
+                exit
+            }
+        ')
+    fi
+    if [ -n "$codec" ]; then
+        case "$codec" in
+            aac*) fmt="AAC" ;;
+            sbc_xq*) fmt="SBC-XQ" ;;
+            sbc*) fmt="SBC" ;;
+            opus*) fmt="Opus" ;;
+            lc3*) fmt="LC3" ;;
+            ldac*) fmt="LDAC" ;;
+            aptx_hd*) fmt="aptX HD" ;;
+            aptx*) fmt="aptX" ;;
+            msbc*) fmt="mSBC" ;;
+            cvsd*) fmt="CVSD" ;;
+            *) fmt=$(printf '%s' "$codec" | tr 'a-z' 'A-Z') ;;
+        esac
+        echo "codec: $fmt"
+    fi
+}
+
 case "$cmd" in
 state-get|state-set)
     hex='[0-9A-Fa-f][0-9A-Fa-f]'
@@ -133,12 +181,20 @@ run() {
 
 case "$cmd" in
 status)
-    run show battery || exit 0
+    # "show runtime" returns both battery and placement in one round-trip
+    rt=$(run show runtime) || { printf '%s\n' "$rt"; exit 0; }
+    printf '%s\n' "$rt" | awk '
+        /^battery:/   { s = "b"; next }
+        /^placement:/ { s = "p"; next }
+        /^[^[:space:]]/ { s = "" }
+        s == "b" && NF { sub(/^[[:space:]]+/, ""); print }
+        s == "p" && NF { sub(/^[[:space:]]+/, ""); print "place " $0 }'
     if anc=$(run get anc); then
         echo "anc: $anc"
     else
         echo "anc-${anc}"    # "anc-error <message>"
     fi
+    print_codec
     ;;
 settings)
     # short limit: a setting the firmware doesn't answer shouldn't hold up

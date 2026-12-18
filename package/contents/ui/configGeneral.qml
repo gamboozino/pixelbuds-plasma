@@ -11,10 +11,16 @@ KCM.SimpleKCM {
     property alias cfg_lowBatteryDot: lowDotBox.checked
     property alias cfg_lowLevel: lowLevelSpin.value
     property alias cfg_includeAdaptive: adaptiveBox.checked
+    property string cfg_budModel
 
     onCfg_deviceAddressChanged: addressField.syncFromConfig()
+    onCfg_budModelChanged: modelCombo.syncFromConfig()
 
     Kirigami.FormLayout {
+        Kirigami.Separator {
+            Kirigami.FormData.label: i18n("Connection")
+            Kirigami.FormData.isSection: true
+        }
         QQC2.TextField {
             id: pathField
             Kirigami.FormData.label: i18n("pbpctrl command:")
@@ -99,9 +105,31 @@ KCM.SimpleKCM {
                 return isNaN(n) ? refreshSpin.value : n
             }
         }
+        Kirigami.Separator {
+            Kirigami.FormData.label: i18n("Appearance & Alerts")
+            Kirigami.FormData.isSection: true
+        }
+        QQC2.ComboBox {
+            id: modelCombo
+            function syncFromConfig() {
+                const idx = indexOfValue(cfg_budModel)
+                currentIndex = idx >= 0 ? idx : 0
+            }
+            Kirigami.FormData.label: i18n("Model icons:")
+            textRole: "label"
+            valueRole: "value"
+            model: [
+                { value: "auto", label: i18n("Automatic (from device name)") },
+                { value: "pro", label: i18n("Pixel Buds Pro") },
+                { value: "pro2", label: i18n("Pixel Buds Pro 2 (Porcelain)") },
+                { value: "pro2-hazel", label: i18n("Pixel Buds Pro 2 (Hazel)") }
+            ]
+            onActivated: cfg_budModel = currentValue
+            Component.onCompleted: syncFromConfig()
+        }
         QQC2.CheckBox {
             id: lowDotBox
-            Kirigami.FormData.label: i18n("Icon:")
+            Kirigami.FormData.label: i18n("Tray icon:")
             text: i18n("Show a dot when a bud is low")
         }
         QQC2.SpinBox {
@@ -116,9 +144,13 @@ KCM.SimpleKCM {
                 return isNaN(n) ? lowLevelSpin.value : n
             }
         }
+        Kirigami.Separator {
+            Kirigami.FormData.label: i18n("Noise Control")
+            Kirigami.FormData.isSection: true
+        }
         QQC2.CheckBox {
             id: adaptiveBox
-            Kirigami.FormData.label: i18n("Noise control:")
+            Kirigami.FormData.label: i18n("Modes:")
             text: i18n("Offer Adaptive mode")
         }
     }

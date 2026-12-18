@@ -1,15 +1,16 @@
 # Pixel Buds Pro for Plasma
 
-A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows battery for each bud and the case, switches noise control between Noise cancelling, Off, Adaptive and Transparency, and turns in-ear detection, conversation detection and multipoint on or off.
+A KDE Plasma 6 widget for Google Pixel Buds Pro and Pro 2. It shows circular battery gauges with model illustrations for each bud and the case, live placement and Bluetooth audio codec status, switches noise control between Off, Transparency, Adaptive and ANC, and turns in-ear detection, conversation detection and multipoint on or off.
 
 It's a front end for [pbpctrl](https://github.com/qzed/pbpctrl), which does all the talking to the buds.
 
-<img src="docs/popup.png" width="470" alt="The popup in the system tray: battery for the left bud, case and right bud, the four noise control modes, and switches for in-ear detection, conversation detection and multipoint">
+<img src="docs/popup.png" width="470" alt="The popup in the system tray: connection status with placement and codec, circular battery rings for the left bud, right bud and case, the four noise control modes, and switches for in-ear detection, conversation detection and multipoint">
 
 ## Requirements
 
 - KDE Plasma 6 with BlueZ (the `bluetoothctl` command; on Arch it's in `bluez-utils`)
 - `flock` and `timeout` (util-linux and coreutils, installed almost everywhere)
+- Optional: `pactl` (PipeWire/PulseAudio) to show the active Bluetooth audio codec (e.g. AAC, Opus, SBC)
 - [pbpctrl](https://github.com/qzed/pbpctrl), which needs Rust to build. See its README for build dependencies (on Fedora, for example, `dbus-devel`, `protobuf-compiler` and `protobuf-devel`).
 
   ```sh
@@ -54,6 +55,7 @@ The widget follows Bluetooth connections through BlueZ and only runs pbpctrl whi
 - pbpctrl command
 - device address (empty picks the first connected Pixel Buds Pro or Pro 2)
 - refresh interval for battery and noise control (default 60 seconds)
+- model icons (Automatic from device name, Pixel Buds Pro, Pixel Buds Pro 2 Porcelain, or Pixel Buds Pro 2 Hazel)
 - low battery dot and its level
 - whether Adaptive appears in the list
 
@@ -65,4 +67,4 @@ Pixel Buds is a trademark of Google LLC. This is an independent project and is n
 
 GPL-3.0-or-later. pbpctrl is a separate project under MIT/Apache-2.0.
 
-The noise control icons in `package/contents/icons` come from Google's [Material Symbols](https://github.com/google/material-design-icons) and are under the Apache License 2.0 (copy in the same folder). The Adaptive icon reuses the ear from `noise_control_on` with its own ring and sparkle.
+The noise control and settings icons in `package/contents/icons` come from Google's [Material Symbols](https://github.com/google/material-design-icons) and are under the Apache License 2.0 (copy in the same folder). The Adaptive icon reuses the ear from `noise_control_on` with its own ring and sparkle. The earbud/case product illustrations (`bud-*.png`) and charging bolt icon are original assets created for this project under GPL-3.0-or-later.
